@@ -70,7 +70,9 @@ class ServicesViewModelTest {
 
                 return Userv1.ServiceList.newBuilder()
                     .addAllItems(if (start < end) items.subList(start, end) else emptyList())
-                    .setListResponseMeta(Metav1.ListResponseMeta.newBuilder().setHasMore(end < items.size))
+                    .setListResponseMeta(
+                        Metav1.ListResponseMeta.newBuilder().setHasMore(end < items.size).setTotalCount(items.size),
+                    )
                     .build()
             }
 
@@ -116,6 +118,7 @@ class ServicesViewModelTest {
             assertEquals(ServicesViewModel.ITEMS_PER_PAGE, state.items.size)
             assertTrue(state.hasMore)
             assertEquals(1, state.nextPage)
+            assertEquals(120, state.totalCount)
             assertEquals(listOf("production", "staging"), vm.namespaces.value.map { it.metadata.name })
         }
 
@@ -148,6 +151,7 @@ class ServicesViewModelTest {
             assertEquals("staging", vm.filter.value.namespace)
             assertEquals(ServicesViewModel.ITEMS_PER_PAGE, vm.state.value.items.size)
             assertTrue(vm.state.value.items.all { it.status.namespace == "staging" })
+            assertEquals(60, vm.state.value.totalCount)
         }
 
         run {
@@ -166,6 +170,7 @@ class ServicesViewModelTest {
             assertEquals(listOf("api-10.production", "api-12.production", "api-14.production"), names.take(3))
             assertTrue(names.all { it.contains("api-1") })
             assertFalse(vm.state.value.hasMore)
+            assertNull(vm.state.value.totalCount)
         }
 
         run {
@@ -173,6 +178,16 @@ class ServicesViewModelTest {
             advanceUntilIdle()
             assertTrue(vm.state.value.items.isEmpty())
             assertNull(vm.state.value.error)
+        }
+
+        run {
+            vm.setNamespace("staging")
+            advanceUntilIdle()
+            vm.clearFilters()
+            advanceUntilIdle()
+            assertEquals(ServicesFilter(), vm.filter.value)
+            assertEquals(ServicesViewModel.ITEMS_PER_PAGE, vm.state.value.items.size)
+            assertEquals(120, vm.state.value.totalCount)
         }
     }
 

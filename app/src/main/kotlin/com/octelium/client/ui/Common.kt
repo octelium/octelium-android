@@ -8,19 +8,17 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,75 +29,58 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.octelium.client.R
 import com.octelium.client.auth.openURL
 import com.octelium.client.core.domain.getActiveOperation
 import com.octelium.client.core.domain.getPendingOpenURL
 import com.octelium.client.core.local.getErrorMessage
+import com.octelium.client.ui.components.ConfirmDialog
 import com.octelium.client.ui.components.OperationBanner
 import com.octelium.client.ui.components.rememberMutation
 import com.octelium.client.ui.theme.OcteliumTheme
 import octelium.api.client.daemon.v1.Daemonv1.DomainState
 
+val ContentMaxWidth = 720.dp
+
 @Composable
-fun ScreenColumn(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-    ) {
-        content()
-        Footer()
+fun getScreenPadding(): Dp {
+    val layout = OcteliumTheme.layout
+    return when {
+        layout.isTV -> 32.dp
+        layout.isWide -> 24.dp
+        else -> 16.dp
     }
 }
 
 @Composable
-fun Footer(modifier: Modifier = Modifier) {
-    val colors = OcteliumTheme.colors
-    val openURL = rememberOpenURL()
+fun ScreenColumn(
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = ContentMaxWidth,
+    isCentered: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val padding = getScreenPadding()
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 32.dp, bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = "Octelium is Free and Open Source Software",
-            color = colors.body,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-        )
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val viewport = maxHeight
 
-        Row(
+        Column(
             modifier = Modifier
-                .padding(top = 8.dp)
-                .clickable { openURL("https://github.com/octelium/octelium") }
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_github),
-                contentDescription = null,
-                tint = colors.muted,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = "github.com/octelium/octelium",
-                color = colors.muted,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+            Column(
+                modifier = Modifier
+                    .widthIn(max = maxWidth + padding * 2)
+                    .fillMaxWidth()
+                    .then(if (isCentered) Modifier.heightIn(min = viewport) else Modifier)
+                    .padding(horizontal = padding, vertical = 20.dp),
+                verticalArrangement = if (isCentered) Arrangement.Center else Arrangement.Top,
+                content = content,
             )
         }
     }
@@ -184,5 +165,25 @@ fun DomainOperationBanner(vm: MainViewModel, state: DomainState?) {
         onCancel = { mutationCancel.mutate(it) },
         isCanceling = mutationCancel.isPending,
         error = mutationCancel.error,
+    )
+}
+
+@Composable
+fun SignOutDialog(vm: MainViewModel, domain: String?, onDismiss: () -> Unit) {
+    val mutation = rememberMutation<String>(onSuccess = { onDismiss() }) { vm.logout(it) }
+
+    ConfirmDialog(
+        isOpen = domain != null,
+        title = "Sign out",
+        text = "Signing out of $domain disconnects the Cluster, invalidates the Session and removes the stored credentials of this device.",
+        confirmLabel = "Sign out",
+        isDanger = true,
+        onConfirm = { domain?.let { mutation.mutate(it) } },
+        onDismiss = {
+            onDismiss()
+            mutation.reset()
+        },
+        isPending = mutation.isPending,
+        error = mutation.error,
     )
 }

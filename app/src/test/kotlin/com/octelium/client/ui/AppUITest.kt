@@ -2,9 +2,15 @@ package com.octelium.client.ui
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +24,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.octelium.client.AppContainer
 import com.octelium.client.core.network.HostResolver
 import com.octelium.client.core.network.getHostCheck
+import com.octelium.client.core.prefs.Prefs
+import com.octelium.client.core.prefs.ThemeMode
 import com.octelium.client.prefs.PrefsRepository
 import com.octelium.client.runtime.RuntimeState
 import io.grpc.inprocess.InProcessChannelBuilder
@@ -38,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.UUID
 
@@ -66,6 +75,8 @@ class AppUITest {
         scope.cancel()
     }
 
+    private lateinit var vm: MainViewModel
+
     private fun launch(
         domains: List<Daemonv1.DomainState>,
         runtimeState: RuntimeState? = null,
@@ -88,7 +99,7 @@ class AppUITest {
 
         container.statusStore.update(daemon.getStatus())
 
-        val vm = MainViewModel(container)
+        vm = MainViewModel(container)
         composeRule.setContent {
             OcteliumUI(vm)
         }
@@ -99,6 +110,19 @@ class AppUITest {
     private fun waitForText(text: String, substring: Boolean = false) {
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForContentDescription(text: String) {
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForPrefs(fn: (Prefs) -> Boolean) {
+        composeRule.waitUntil(10_000) {
+            ShadowLooper.idleMainLooper()
+            vm.prefs.value?.let(fn) == true
         }
     }
 
@@ -113,7 +137,9 @@ class AppUITest {
 
         waitForText("Welcome to Octelium")
         composeRule.onNodeWithText("Continue in browser").assertExists()
-        composeRule.onNodeWithText("Use an authentication Token").assertExists()
+        composeRule.onNodeWithText("Signing in opens the Cluster Portal in your browser").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Use an authentication Token").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithContentDescription("Account menu", substring = true).fetchSemanticsNodes().isEmpty())
         capture("sign-in")
 
         composeRule.onNode(hasText("example.com")).performTextInput("invalid")
@@ -154,20 +180,23 @@ class AppUITest {
         val daemon = launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
 
         waitForText("Tunnel")
-        composeRule.onNodeWithText("Disconnect").assertExists()
+        composeRule.onNodeWithContentDescription("Disconnect").assertExists()
         composeRule.onNodeWithText("Signed in").assertExists()
         composeRule.onNodeWithText("WireGuard").assertExists()
         composeRule.onNodeWithText("100.64.0.5/32").assertExists()
-        composeRule.onNodeWithText("Connected for 1h 2m").assertExists()
+        composeRule.onNodeWithText("Secured for 1h 2m").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Connected").fetchSemanticsNodes().size >= 2)
 
         waitForText("alice@example.com")
+        waitForContentDescription("Account menu for alice")
         capture("connection-connected")
 
-        composeRule.onNodeWithText("Disconnect").performClick()
+        composeRule.onNodeWithContentDescription("Disconnect").performClick()
 
-        waitForText("Connect")
         composeRule.waitUntil(10_000) { daemon.calls.contains("Disconnect") }
-        waitForText("Your Cluster credentials are ready")
+        waitForText("Tap to connect this device to your Cluster")
+        composeRule.onNodeWithContentDescription("Connect").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Tunnel").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -188,14 +217,52 @@ class AppUITest {
             ),
         )
 
-        waitForText("Your Cluster credentials are ready")
-        composeRule.onNodeWithText("Disconnected").assertExists()
+        waitForText("Tap to connect this device to your Cluster")
+        assertTrue(composeRule.onAllNodesWithText("Disconnected").fetchSemanticsNodes().size >= 2)
         composeRule.onNodeWithText("Services").assertExists()
+        waitForText("Cluster default")
         capture("connection-disconnected")
 
-        composeRule.onNodeWithContentDescription("Open Cluster menu").performClick()
+        composeRule.onNodeWithText("Sign out").performScrollTo().performClick()
+        waitForText("Signing out of example.com", substring = true)
+        capture("sign-out-dialog")
+        composeRule.onNodeWithText("Cancel").performClick()
+
+        waitForContentDescription("Account menu for alice")
+        composeRule.onNodeWithContentDescription("Account menu for alice").performClick()
         waitForText("Manage Clusters")
-        capture("domain-switcher")
+        composeRule.onNodeWithText("Application settings").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Sign out").fetchSemanticsNodes().size == 2)
+        capture("account-sheet")
+
+        composeRule.onNodeWithText("Manage Clusters").performClick()
+        waitForText("Add another Cluster")
+        waitForText("staging.example.com")
+    }
+
+    @Test
+    fun testClusterSwitcher() {
+        launch(
+            listOf(
+                getAuthenticatedDomain("example.com"),
+                getLoggedOutDomain("staging.example.com"),
+            ),
+        )
+
+        waitForText("Tap to connect this device to your Cluster")
+        vm.setMultiCluster(true)
+        waitForPrefs { it.multiCluster }
+
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodes(hasClickAction() and hasText("example.com")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasClickAction() and hasText("example.com")).performClick()
+
+        waitForText("staging.example.com")
+        capture("cluster-switcher")
+
+        composeRule.onNodeWithText("staging.example.com").performClick()
+        waitForText("Sign in to staging.example.com")
     }
 
     @Test
@@ -246,16 +313,73 @@ class AppUITest {
         composeRule.onNodeWithText("Company Portal").assertExists()
         composeRule.onNodeWithText("Web App").assertExists()
         composeRule.onNodeWithText("Open").assertExists()
+        composeRule.onNodeWithText("5").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Not connected").fetchSemanticsNodes().isEmpty())
         capture("services")
 
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("PostgreSQL"))
         composeRule.onNodeWithText("postgres-production").assertExists()
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Company Portal"))
 
-        composeRule.onNodeWithText("Company Portal").performClick()
-        waitForText("PRIVATE FQDN")
+        composeRule.onNodeWithText("Company Portal", useUnmergedTree = true).performClick()
+        waitForText("PRIVATE HOSTNAME")
         composeRule.onNodeWithText("portal.local.example.com").assertExists()
+        composeRule.onNodeWithText("https://portal.example.com").assertExists()
         capture("services-details")
+    }
+
+    @Test
+    fun testServicesFilters() {
+        launch(listOf(getAuthenticatedDomain("example.com")))
+
+        waitForText("Services")
+        composeRule.onNodeWithText("Services").performClick()
+
+        waitForText("portal")
+        composeRule.onNodeWithText("Not connected").assertExists()
+        composeRule.onNodeWithText("Connect").assertExists()
+
+        composeRule.onNodeWithText("Namespace").performClick()
+        waitForText("Filter by namespace")
+        composeRule.onNode(hasText("infra") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .performClick()
+
+        waitForText("ssh-infra")
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("portal").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("k8s-infra").assertExists()
+        composeRule.onNodeWithText("Clear").assertExists()
+        capture("services-filtered")
+
+        composeRule.onNodeWithContentDescription("Remove the Namespace filter").performClick()
+        waitForText("portal")
+
+        composeRule.onNodeWithText("Type").performClick()
+        waitForText("Filter by type")
+        capture("services-type-sheet")
+    }
+
+    @Test
+    fun testServicesSearch() {
+        launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
+
+        waitForText("Services")
+        composeRule.onNodeWithText("Services").performClick()
+        waitForText("portal")
+
+        composeRule.onNode(hasText("Search by name, Namespace, type or port")).performTextInput("production")
+        waitForText("api-production")
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("portal").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("2").assertExists()
+
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        composeRule.onNode(hasText("Search by name, Namespace, type or port")).performTextInput("nothing")
+        waitForText("No matching Services")
+        composeRule.onNodeWithText("Clear filters").performClick()
+        waitForText("portal")
     }
 
     @Test
@@ -281,28 +405,38 @@ class AppUITest {
         waitForText("Settings")
         composeRule.onNodeWithText("Settings").performClick()
 
-        waitForText("Application settings")
+        waitForText("Preferences for this Android application, independent of any Cluster.")
         composeRule.onNodeWithText("Theme").assertExists()
         composeRule.onNodeWithText("Always-on VPN").assertExists()
+        composeRule.onNodeWithText("Multiple Clusters").assertExists()
         capture("settings-application")
 
+        composeRule.onNodeWithText("Dark").performClick()
+        waitForPrefs { it.theme == ThemeMode.DARK }
+        capture("settings-application-dark")
+        composeRule.onNodeWithText("Light").performClick()
+        waitForPrefs { it.theme == ThemeMode.LIGHT }
+
         composeRule.onNodeWithText("Cluster").performClick()
-        waitForText("Cluster settings")
-        composeRule.onNodeWithText("Auto connect").assertExists()
+        waitForText("Auto connect")
         composeRule.onNodeWithText("Split DNS").assertExists()
         capture("settings-cluster")
 
+        composeRule.onNodeWithText("Auto connect").performClick()
+        waitForText("Unsaved changes")
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitUntil(10_000) { daemon.calls.contains("UpdateDomainSettings") }
+        waitForText("Saved")
+        assertTrue(daemon.getStatus().domainsList.first { it.domain == "example.com" }.settings.autoConnect)
+
         composeRule.onNodeWithText("Clusters").performClick()
-        waitForText("Manage Clusters")
         waitForText("staging.example.com")
         composeRule.onNodeWithText("Add another Cluster").assertExists()
         capture("settings-clusters")
 
-        composeRule.onNodeWithText("Cluster").performClick()
-        waitForText("Auto connect")
-        composeRule.onNode(hasText("Auto connect")).assertExists()
-
-        assertTrue(daemon.calls.none { it == "UpdateDomainSettings" })
+        composeRule.onNodeWithContentDescription("More actions for staging.example.com").performClick()
+        waitForText("Remove")
+        capture("settings-clusters-menu")
     }
 
     @Test
@@ -311,10 +445,10 @@ class AppUITest {
 
         waitForText("Settings")
         composeRule.onNodeWithText("Settings").performClick()
-        waitForText("View")
-        composeRule.onNodeWithText("View").performScrollTo().performClick()
-
         waitForText("Diagnostics")
+        composeRule.onNodeWithText("Diagnostics").performScrollTo().performClick()
+
+        waitForText("Runtime information for troubleshooting the application and liboctelium.")
         waitForText("Available")
         composeRule.onNodeWithText("v1.0").assertExists()
         composeRule.onNodeWithText(TEST_CALLBACK_URL).assertExists()
@@ -365,5 +499,75 @@ class AppUITest {
         composeRule.onNodeWithText("Open the browser again").assertExists()
         composeRule.onNodeWithText("Cancel").assertExists()
         capture("operation-banner")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun testTablet() {
+        launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
+
+        waitForText("alice@example.com")
+        composeRule.onNodeWithText("Secured for 1h 2m").assertExists()
+        capture("tablet-connected")
+
+        composeRule.onNodeWithText("Services").performClick()
+        waitForText("Company Portal")
+        capture("tablet-services")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun testTabletSignInDark() {
+        launch(emptyList())
+
+        waitForText("Welcome to Octelium")
+        capture("tablet-sign-in-dark")
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun testTV() {
+        launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
+
+        waitForText("alice@example.com")
+        composeRule.onNodeWithContentDescription("Disconnect").assertExists()
+        capture("tv-connected")
+
+        composeRule.onNodeWithText("Services").performClick()
+        waitForText("Company Portal")
+        capture("tv-services")
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun testTVSignIn() {
+        launch(emptyList())
+
+        waitForText("Welcome to Octelium")
+        composeRule.onNodeWithText("Continue in browser").assertIsDisplayed()
+        capture("tv-sign-in")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun testSmallPhone() {
+        launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
+
+        waitForText("alice@example.com")
+        capture("small-connected")
+
+        composeRule.onNodeWithText("Services").performClick()
+        waitForText("Company Portal")
+        capture("small-services")
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun testLandscapePhoneSignIn() {
+        launch(emptyList())
+
+        waitForText("Welcome to Octelium")
+        composeRule.onNodeWithText("Continue in browser").assertIsDisplayed()
+        capture("landscape-sign-in")
     }
 }

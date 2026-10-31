@@ -53,4 +53,16 @@ class FormatTest {
         assertEquals("4 days ago", printTimeAgo(getTimestamp(now.minusSeconds(4 * 86400)), now))
         assertEquals("in the future", printTimeAgo(getTimestamp(now.plusSeconds(60)), now))
     }
+
+    @Test
+    fun testPrintTimeUntil() {
+        val now = Instant.parse("2026-09-23T10:00:00Z")
+
+        assertEquals("—", printTimeUntil(null, now))
+        assertEquals("in a few seconds", printTimeUntil(getTimestamp(now.plusSeconds(10)), now))
+        assertEquals("in 5 minutes", printTimeUntil(getTimestamp(now.plusSeconds(300)), now))
+        assertEquals("in 3 hours", printTimeUntil(getTimestamp(now.plusSeconds(3 * 3600)), now))
+        assertEquals("in 4 days", printTimeUntil(getTimestamp(now.plusSeconds(4 * 86400)), now))
+        assertEquals("5 minutes ago", printTimeUntil(getTimestamp(now.minusSeconds(300)), now))
+    }
 }

@@ -44,17 +44,30 @@ fun printTimeAgo(arg: Timestamp?, now: Instant = Instant.now()): String {
         return "in the future"
     }
 
-    return when {
-        seconds < 45 -> "a few seconds ago"
-        seconds < 90 -> "a minute ago"
-        seconds < 45 * 60 -> "${(seconds + 30) / 60} minutes ago"
-        seconds < 90 * 60 -> "an hour ago"
-        seconds < 22 * 3600 -> "${(seconds + 1800) / 3600} hours ago"
-        seconds < 36 * 3600 -> "a day ago"
-        seconds < 26 * 86400 -> "${(seconds + 43200) / 86400} days ago"
-        seconds < 46 * 86400 -> "a month ago"
-        seconds < 320 * 86400 -> "${(seconds + 15 * 86400) / (30 * 86400)} months ago"
-        seconds < 548 * 86400 -> "a year ago"
-        else -> "${(seconds + 182 * 86400) / (365 * 86400)} years ago"
+    return "${printTimeSpan(seconds)} ago"
+}
+
+fun printTimeUntil(arg: Timestamp?, now: Instant = Instant.now()): String {
+    val at = toInstant(arg) ?: return "—"
+    val seconds = Duration.between(now, at).seconds
+
+    if (seconds < 0) {
+        return printTimeAgo(arg, now)
     }
+
+    return "in ${printTimeSpan(seconds)}"
+}
+
+private fun printTimeSpan(seconds: Long): String = when {
+    seconds < 45 -> "a few seconds"
+    seconds < 90 -> "a minute"
+    seconds < 45 * 60 -> "${(seconds + 30) / 60} minutes"
+    seconds < 90 * 60 -> "an hour"
+    seconds < 22 * 3600 -> "${(seconds + 1800) / 3600} hours"
+    seconds < 36 * 3600 -> "a day"
+    seconds < 26 * 86400 -> "${(seconds + 43200) / 86400} days"
+    seconds < 46 * 86400 -> "a month"
+    seconds < 320 * 86400 -> "${(seconds + 15 * 86400) / (30 * 86400)} months"
+    seconds < 548 * 86400 -> "a year"
+    else -> "${(seconds + 182 * 86400) / (365 * 86400)} years"
 }

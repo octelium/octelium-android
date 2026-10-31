@@ -106,6 +106,15 @@ class ServicesTest {
         assertTrue(matchesService(svc, tokenizeQuery("api-prod")))
         assertFalse(matchesService(svc, tokenizeQuery("api staging")))
 
+        val svcFull = svc.toBuilder()
+            .setSpec(svc.spec.toBuilder().setPort(8443))
+            .setStatus(svc.status.toBuilder().setNamespace("production"))
+            .build()
+        assertTrue(matchesService(svcFull, tokenizeQuery("production 8443")))
+        assertTrue(matchesService(svcFull, tokenizeQuery("http api")))
+        assertFalse(matchesService(svcFull, tokenizeQuery("8080")))
+        assertFalse(matchesService(getService(type = Type.UNSET), tokenizeQuery("service")))
+
         val ns = Userv1.Namespace.newBuilder()
             .setMetadata(Metav1.Metadata.newBuilder().setName("production").setDisplayName("Production"))
             .build()

@@ -34,6 +34,7 @@ data class ServicesState(
     val error: String? = null,
     val hasMore: Boolean = false,
     val nextPage: Int = 0,
+    val totalCount: Int? = null,
 )
 
 private data class AllServices(
@@ -87,6 +88,11 @@ class ServicesViewModel(
 
     fun setType(arg: String?) {
         _filter.update { it.copy(typeKey = arg) }
+        load(isRefresh = false, debounce = false)
+    }
+
+    fun clearFilters() {
+        _filter.value = ServicesFilter()
         load(isRefresh = false, debounce = false)
     }
 
@@ -161,6 +167,7 @@ class ServicesViewModel(
                     isLoading = false,
                     hasMore = resp.listResponseMeta.hasMore && resp.itemsList.isNotEmpty(),
                     nextPage = 1,
+                    totalCount = if (resp.hasListResponseMeta()) resp.listResponseMeta.totalCount else null,
                 )
             } catch (err: CancellationException) {
                 throw err

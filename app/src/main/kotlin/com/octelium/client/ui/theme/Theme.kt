@@ -9,6 +9,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -31,6 +33,16 @@ object OcteliumTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalOcteliumColors.current
+
+    val isReducedMotion: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalIsReducedMotion.current
+
+    val layout: WindowLayout
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalWindowLayout.current
 }
 
 private fun getTypography(): Typography {
@@ -191,7 +203,10 @@ fun OcteliumTheme(isDark: Boolean, content: @Composable () -> Unit) {
         )
     }
 
-    CompositionLocalProvider(LocalOcteliumColors provides colors) {
+    val context = LocalContext.current
+    val isReduced = remember(context) { isReducedMotion(context) }
+
+    CompositionLocalProvider(LocalOcteliumColors provides colors, LocalIsReducedMotion provides isReduced) {
         MaterialTheme(
             colorScheme = scheme,
             typography = typography,

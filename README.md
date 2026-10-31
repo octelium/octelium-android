@@ -169,8 +169,8 @@ LIBOCTELIUM_SOURCE_DIR=/path/to/liboctelium ./scripts/build-host-libs.sh
 ```
 
 The UI tests run the whole application on Robolectric against a fake Octelium client and a fake
-Cluster API. The screenshots of the screens in the light and the dark themes are recorded into
-`app/build/outputs/roborazzi` with:
+Cluster API. The screenshots of the screens in the light and the dark themes, on phone, tablet and
+Android TV layouts, are recorded into `app/build/outputs/roborazzi` with:
 
 ```bash
 ./gradlew :app:testDebugUnitTest --tests 'com.octelium.client.ui.AppUITest' -Poctelium.screenshots=true

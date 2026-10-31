@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ fun ErrorBanner(
                     color = colors.body.copy(alpha = 0.8f),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
+                    lineHeight = 17.sp,
                 )
             }
 
@@ -157,13 +159,13 @@ fun ConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
-        shape = CardShape,
+        shape = RoundedCornerShape(20.dp),
         title = {
-            Text(text = title, color = colors.strong, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(text = title, color = colors.strong, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         },
         text = {
             Column {
-                Text(text = text, color = colors.body, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Text(text = text, color = colors.body, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 21.sp)
 
                 if (error != null) {
                     Spacer(modifier = Modifier.height(16.dp))

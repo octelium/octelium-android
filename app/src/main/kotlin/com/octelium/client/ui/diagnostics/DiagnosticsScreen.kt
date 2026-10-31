@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -53,7 +52,6 @@ import com.octelium.client.ui.components.Mono
 import com.octelium.client.ui.components.OctButton
 import com.octelium.client.ui.components.PageHeader
 import com.octelium.client.ui.components.SectionCard
-import com.octelium.client.ui.components.SectionTitle
 import com.octelium.client.ui.components.copyToClipboard
 import com.octelium.client.ui.components.rememberMutation
 import com.octelium.client.ui.connection.InfoGrid
@@ -76,19 +74,18 @@ fun DiagnosticsScreen(vm: MainViewModel) {
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SectionCard {
-                Row(
-                    modifier = Modifier.padding(bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SectionTitle(text = "liboctelium")
+            SectionCard(
+                title = "liboctelium",
+                description = "The embedded Octelium client library",
+                icon = R.drawable.ic_cable,
+                actions = {
                     Label(
                         text = if (info != null) "Available" else "Unavailable",
                         tone = if (info != null) LabelTone.EMERALD else LabelTone.ROSE,
+                        hasDot = true,
                     )
-                }
-
+                },
+            ) {
                 InfoGrid {
                     item("Version") { InfoText(getLibVersion(info?.version)) }
                     item("C ABI") { InfoText(info?.let { "v${formatABIVersion(it.abiVersion)}" } ?: "—") }
@@ -98,9 +95,11 @@ fun DiagnosticsScreen(vm: MainViewModel) {
                 }
             }
 
-            SectionCard {
-                SectionTitle(text = "Application", modifier = Modifier.padding(bottom = 16.dp))
-
+            SectionCard(
+                title = "Application",
+                description = "This build and this device",
+                icon = R.drawable.ic_monitor,
+            ) {
                 InfoGrid {
                     item("Version") { InfoText(BuildConfig.RELEASE_TAG.ifEmpty { "Development build" }) }
                     item("Build") { InfoText("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") }
@@ -112,17 +111,11 @@ fun DiagnosticsScreen(vm: MainViewModel) {
             }
 
             for (itm in status?.domainsList.orEmpty()) {
-                SectionCard {
-                    FlowRow(
-                        modifier = Modifier.padding(bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        SectionTitle(text = itm.domain)
-                        Label(text = getConnectionStateLabel(itm.connection.state), tone = LabelTone.SLATE)
-                        Label(text = getAuthenticationStateLabel(itm.authentication.state), tone = LabelTone.NEUTRAL)
-                    }
-
+                SectionCard(
+                    title = itm.domain,
+                    description = "${getAuthenticationStateLabel(itm.authentication.state)} · ${getConnectionStateLabel(itm.connection.state)}",
+                    icon = R.drawable.ic_server,
+                ) {
                     InfoGrid(columns = 1) {
                         item("Authenticated at") { Mono(text = toRFC3339(itm.authentication.authenticatedAt) ?: "—") }
                         item("Credentials expire at") { Mono(text = toRFC3339(itm.authentication.expiresAt) ?: "—") }
@@ -133,14 +126,11 @@ fun DiagnosticsScreen(vm: MainViewModel) {
                 }
             }
 
-            SectionCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SectionTitle(text = "Logs", modifier = Modifier.weight(1f))
+            SectionCard(
+                title = "Logs",
+                description = if (logs.isEmpty()) "Nothing logged yet" else "The latest entries first",
+                icon = R.drawable.ic_terminal,
+                actions = {
                     OctButton(
                         text = "Copy",
                         onClick = { copyToClipboard(context, logs.joinToString("\n") { formatLog(it) }) },
@@ -149,8 +139,8 @@ fun DiagnosticsScreen(vm: MainViewModel) {
                         icon = R.drawable.ic_copy,
                         enabled = logs.isNotEmpty(),
                     )
-                }
-
+                },
+            ) {
                 if (logs.isEmpty()) {
                     InfoText(text = "No logs yet")
                 } else {
@@ -158,8 +148,11 @@ fun DiagnosticsScreen(vm: MainViewModel) {
                 }
             }
 
-            SectionCard {
-                SectionTitle(text = "Authentication callback", modifier = Modifier.padding(bottom = 8.dp))
+            SectionCard(
+                title = "Authentication callback",
+                description = "The redirect URL registered by this application",
+                icon = R.drawable.ic_log_in,
+            ) {
                 CopyText(value = AUTH_CALLBACK_URL)
             }
         }
@@ -210,7 +203,7 @@ private fun LogList(logs: List<LogEntry>) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(colors.surface2)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

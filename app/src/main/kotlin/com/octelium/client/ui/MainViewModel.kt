@@ -1,5 +1,6 @@
 package com.octelium.client.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -10,23 +11,41 @@ import com.octelium.client.AppContainer
 import com.octelium.client.OcteliumApp
 import com.octelium.client.core.cluster.ClusterClient
 import com.octelium.client.core.cluster.getClusterAPIHost
+import com.octelium.client.core.domain.getDomainState
+import com.octelium.client.core.domain.isAuthenticated
+import com.octelium.client.core.domain.isConnected
 import com.octelium.client.core.domain.resolveSelectedDomain
 import com.octelium.client.core.local.getErrorMessage
 import com.octelium.client.core.network.HostCheck
 import com.octelium.client.core.prefs.Prefs
 import com.octelium.client.core.prefs.ThemeMode
 import com.octelium.client.runtime.RuntimeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import octelium.api.client.daemon.v1.Daemonv1
+import octelium.api.main.user.v1.Userv1
+
+data class Account(
+    val domain: String,
+    val status: Userv1.GetStatusResponse,
+)
+
+private data class AccountKey(
+    val domain: String,
+    val authenticatedAt: Long,
+    val isConnected: Boolean,
+)
 
 class MainViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -53,6 +72,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _isCompletingAuthentication = MutableStateFlow(false)
     val isCompletingAuthentication: StateFlow<Boolean> = _isCompletingAuthentication.asStateFlow()
 
+    private val _account = MutableStateFlow<Account?>(null)
+    val account: StateFlow<Account?> = _account.asStateFlow()
+
     init {
         viewModelScope.launch {
             combine(prefs.filterNotNull(), status) { p, s -> p to s }.collect { (p, s) ->
@@ -71,6 +93,30 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.runtime.state.filterIsInstance<RuntimeState.Ready>().first()
             container.vpn.autoConnect()
+        }
+
+        viewModelScope.launch {
+            combine(selectedDomain, status, isOffline) { domain, s, offline ->
+                getDomainState(s, domain)?.takeIf { isAuthenticated(it) && !offline }?.let {
+                    AccountKey(it.domain, it.authentication.authenticatedAt.seconds, isConnected(it))
+                }
+            }.distinctUntilChanged().collectLatest { key ->
+                if (key == null || _account.value?.domain != key.domain) {
+                    _account.value = null
+                }
+
+                if (key == null) {
+                    return@collectLatest
+                }
+
+                try {
+                    _account.value = Account(key.domain, container.cluster.getStatus(key.domain))
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    Log.d(LOG_TAG, "Could not get the status of ${key.domain}: ${getErrorMessage(err)}")
+                }
+            }
         }
     }
 
@@ -114,12 +160,6 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     suspend fun authenticateBrowser(domain: String): Daemonv1.Operation {
         val ret = container.auth.authenticateBrowser(domain)
-        selectDomain(ret.domain.ifEmpty { domain })
-        return ret
-    }
-
-    suspend fun authenticateToken(domain: String, authenticationToken: String): Daemonv1.Operation {
-        val ret = container.auth.authenticateToken(domain, authenticationToken)
         selectDomain(ret.domain.ifEmpty { domain })
         return ret
     }
@@ -189,6 +229,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        private const val LOG_TAG = "MainViewModel"
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 MainViewModel((this[APPLICATION_KEY] as OcteliumApp).container)

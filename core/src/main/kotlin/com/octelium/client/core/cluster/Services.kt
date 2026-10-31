@@ -83,7 +83,15 @@ fun matchesAllTokens(text: String, tokens: List<String>): Boolean {
 }
 
 fun matchesService(arg: Userv1.Service, tokens: List<String>): Boolean = matchesAllTokens(
-    "${arg.metadata.name} ${arg.metadata.displayName} ${arg.metadata.description} ${arg.status.primaryHostname}",
+    listOf(
+        arg.metadata.name,
+        arg.metadata.displayName,
+        arg.metadata.description,
+        arg.status.primaryHostname,
+        arg.status.namespace,
+        if (arg.spec.type != Type.UNSET) getServiceTypeInfo(arg).label else "",
+        if (arg.spec.port > 0) arg.spec.port.toString() else "",
+    ).filter { it.isNotEmpty() }.joinToString(" "),
     tokens,
 )
 

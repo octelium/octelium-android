@@ -13,6 +13,7 @@ data class OcteliumColors(
     val surface2: Color,
     val surface3: Color,
     val line: Color,
+    val lineSubtle: Color,
     val surfaceActive: Color,
     val lineStrong: Color,
     val strong: Color,
@@ -22,6 +23,9 @@ data class OcteliumColors(
     val inverse: Color,
     val inverseFg: Color,
     val inverseHover: Color,
+    val focus: Color,
+    val brand: Color,
+    val brandFg: Color,
     val isDark: Boolean,
 )
 
@@ -31,6 +35,7 @@ val LightColors = OcteliumColors(
     surface2 = Color(0xFFF8FAFC),
     surface3 = Color(0xFFF1F5F9),
     line = Color(0xFFE2E8F0),
+    lineSubtle = Color(0xFFF1F5F9),
     surfaceActive = Color(0xFFE2E8F0),
     lineStrong = Color(0xFFCBD5E1),
     strong = Color(0xFF0F172A),
@@ -40,6 +45,9 @@ val LightColors = OcteliumColors(
     inverse = Color(0xFF18181B),
     inverseFg = Color(0xFFFFFFFF),
     inverseHover = Color(0xFF000000),
+    focus = Color(0xFF475569),
+    brand = Color(0xFF18181B),
+    brandFg = Color(0xFFFFFFFF),
     isDark = false,
 )
 
@@ -49,6 +57,7 @@ val DarkColors = OcteliumColors(
     surface2 = Color(0xFF1D1D1F),
     surface3 = Color(0xFF242426),
     line = Color(0xFF2C2C2F),
+    lineSubtle = Color(0xFF222225),
     surfaceActive = Color(0xFF2D2D30),
     lineStrong = Color(0xFF424245),
     strong = Color(0xFFECECEF),
@@ -58,6 +67,9 @@ val DarkColors = OcteliumColors(
     inverse = Color(0xFFECECEF),
     inverseFg = Color(0xFF161618),
     inverseHover = Color(0xFFF8F8FA),
+    focus = Color(0xFFD4D4D8),
+    brand = Color(0xFF2A2A2D),
+    brandFg = Color(0xFFF4F4F5),
     isDark = true,
 )
 
@@ -149,6 +161,16 @@ enum class AlertTone(
     )
 }
 
+fun getConnectivityToneColors(tone: ConnectivityTone, isDark: Boolean): ToneColors = when (tone) {
+    ConnectivityTone.CONNECTED -> Palette.EMERALD.getColors(isDark)
+    ConnectivityTone.PENDING -> Palette.AMBER.getColors(isDark)
+    ConnectivityTone.ERROR -> Palette.ROSE.getColors(isDark)
+    ConnectivityTone.IDLE -> getLabelToneColors(LabelTone.SLATE, isDark)
+}
+
 val DangerColor = Color(0xFFE11D48)
 val DangerColorDark = Color(0xFFFB7185)
 val SuccessColor = Color(0xFF10B981)
+val SuccessColorLight = Color(0xFF34D399)
+val SuccessColorDeep = Color(0xFF059669)
+val PendingColor = Color(0xFFF59E0B)
