@@ -77,9 +77,9 @@ The rule that the whole application follows is:
   excluded from the VPN so that the tunnel transport and the Cluster API traffic always use the
   underlying network. The previous TUN interface is only closed once liboctelium has duplicated the
   new one.
-* Android cannot route DNS queries per domain. Whenever the DNS of a Connection is not
-  disabled, the Cluster DNS servers resolve all the DNS queries of the apps routed through the
-  VPN.
+* Android cannot route DNS queries per domain, hence split DNS is not offered. The full DNS mode is
+  the default one, in which the Cluster DNS servers resolve all the DNS queries of the apps routed
+  through the VPN. The only alternative is to disable the DNS of the Connection.
 * The underlying network is tracked via `ConnectivityManager.registerDefaultNetworkCallback`,
   reported to liboctelium and to the reconnection backoff of the Connect stream, and reported to
   Android via `setUnderlyingNetworks`. Nothing is polled.

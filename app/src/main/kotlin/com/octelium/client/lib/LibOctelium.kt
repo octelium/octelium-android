@@ -18,7 +18,7 @@ import com.octelium.client.core.tunnel.TunnelStatus
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
-const val ABI_VERSION_MAJOR = 1
+const val ABI_VERSION_MAJOR = 2
 
 private const val EVENT_STATE = 1
 private const val EVENT_LOG = 2
@@ -49,6 +49,7 @@ class LibOctelium private constructor(
             }
         } finally {
             cfg.x25519Key?.fill(0)
+            cfg.wireguardPresharedKeyRoot?.fill(0)
         }
     }
 
@@ -194,6 +195,11 @@ fun getNativeConfig(arg: TunnelConfig): NativeConfig {
         mtu = state.mtu,
         l3Mode = state.l3ModeValue,
         x25519Key = if (state.x25519Key.isEmpty) null else state.x25519Key.toByteArray(),
+        wireguardPresharedKeyRoot = if (state.wireguardPresharedKeyRoot.isEmpty) {
+            null
+        } else {
+            state.wireguardPresharedKeyRoot.toByteArray()
+        },
         addresses = state.addressesList.map { NativeDualStackNetwork(it.v4, it.v6) }.toTypedArray(),
         gateways = state.gatewaysList.map { gw ->
             NativeGateway(
@@ -202,7 +208,12 @@ fun getNativeConfig(arg: TunnelConfig): NativeConfig {
                 addresses = gw.addressesList.toTypedArray(),
                 cidrs = gw.cidRsList.toTypedArray(),
                 wireguard = if (gw.hasWireguard()) {
-                    NativeGatewayWireGuard(gw.wireguard.publicKey, gw.wireguard.port, gw.wireguard.keepAliveSeconds)
+                    NativeGatewayWireGuard(
+                        publicKey = gw.wireguard.publicKey,
+                        port = gw.wireguard.port,
+                        keepAliveSeconds = gw.wireguard.keepAliveSeconds,
+                        usePresharedKey = gw.wireguard.usePresharedKey,
+                    )
                 } else {
                     null
                 },

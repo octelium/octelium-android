@@ -27,6 +27,10 @@ class NetworkStateTest {
             NetworkState(true, "200"),
             getNetworkState(wifi.copy(id = "200", transport = NetworkTransport.CELLULAR, isMetered = true)),
         )
+        assertEquals(
+            NetworkState(true, "100,192.0.2.1,2001:db8::1"),
+            getNetworkState(wifi.copy(addresses = listOf("2001:db8::1", "192.0.2.1"))),
+        )
     }
 
     @Test

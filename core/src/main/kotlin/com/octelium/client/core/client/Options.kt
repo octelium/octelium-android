@@ -12,9 +12,6 @@ import octelium.api.main.user.v1.Userv1
 import java.net.IDN
 import java.util.Locale
 
-const val MIN_CONNECTION_MTU = 576
-const val MAX_CONNECTION_MTU = 1500
-
 private val rgxDNSName = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 private val rgxIPv4 = Regex("^[0-9.]+$")
 
@@ -34,10 +31,8 @@ fun getConnectOptions(arg: ConnectionOptions?): ConnectOptions {
         tunnelMode = if (o.tunnelMode == ConnectionOptions.TunnelMode.QUICV0) TunnelMode.QUICV0 else TunnelMode.WIREGUARD,
         dnsMode = when (o.dns.mode) {
             ConnectionOptions.DNS.Mode.DISABLED -> DNSMode.DISABLED
-            ConnectionOptions.DNS.Mode.FULL -> DNSMode.FULL
-            else -> DNSMode.DEFAULT
+            else -> DNSMode.FULL
         },
-        mtu = o.mtu,
     )
 }
 
@@ -75,17 +70,18 @@ fun validateConnectionOptions(o: ConnectionOptions) {
     ) {
         throw invalidArgument("Serving and publishing Services are not supported on this platform")
     }
-
-    if (o.mtu != 0 && (o.mtu < MIN_CONNECTION_MTU || o.mtu > MAX_CONNECTION_MTU)) {
-        throw invalidArgument("The MTU must be between $MIN_CONNECTION_MTU and $MAX_CONNECTION_MTU")
-    }
 }
 
 fun normalizeConnectionOptions(o: ConnectionOptions?): ConnectionOptions {
     val ret = (o ?: ConnectionOptions.getDefaultInstance()).toBuilder()
 
-    if (ret.dns.mode == ConnectionOptions.DNS.Mode.MODE_UNSPECIFIED) {
-        ret.setDns(ret.dns.toBuilder().setMode(ConnectionOptions.DNS.Mode.DEFAULT))
+    when (ret.dns.mode) {
+        ConnectionOptions.DNS.Mode.MODE_UNSPECIFIED,
+        ConnectionOptions.DNS.Mode.DEFAULT -> {
+            ret.setDns(ret.dns.toBuilder().setMode(ConnectionOptions.DNS.Mode.FULL))
+        }
+
+        else -> {}
     }
 
     return ret.build()

@@ -15,6 +15,7 @@ data class NetworkInfo(
     val isCaptivePortal: Boolean,
     val isMetered: Boolean,
     val isVPN: Boolean,
+    val addresses: List<String> = emptyList(),
 )
 
 data class NetworkState(
@@ -27,7 +28,10 @@ fun getNetworkState(info: NetworkInfo?): NetworkState {
         return NetworkState(isAvailable = false, id = "")
     }
 
-    return NetworkState(isAvailable = true, id = info.id)
+    return NetworkState(
+        isAvailable = true,
+        id = (listOf(info.id) + info.addresses.sorted()).joinToString(","),
+    )
 }
 
 fun getNetworkLabel(info: NetworkInfo?): String {

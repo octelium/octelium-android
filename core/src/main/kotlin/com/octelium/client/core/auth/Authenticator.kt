@@ -149,19 +149,23 @@ class Authenticator(
     private suspend fun registerDevice(domain: String, refreshToken: String) {
         val stub = getAuthStub(domain)
         val headers = getRefreshTokenHeaders(refreshToken)
+        val info = Authv1.RegisterDeviceRequest.Info.newBuilder()
+            .setOsType(Authv1.RegisterDeviceRequest.Info.OSType.ANDROID)
+            .setHostname(getDeviceHostname(device.name))
+            .setId(getDeviceID(device.installationID))
+            .build()
 
-        val resp = try {
-            stub.registerDeviceBegin(
-                Authv1.RegisterDeviceBeginRequest.newBuilder()
-                    .setInfo(
-                        Authv1.RegisterDeviceBeginRequest.Info.newBuilder()
-                            .setOsType(Authv1.RegisterDeviceBeginRequest.Info.OSType.ANDROID)
-                            .setHostname(getDeviceHostname(device.name))
-                            .setId(getDeviceID(device.installationID))
-                    )
-                    .build(),
-                headers,
-            )
+        try {
+            try {
+                stub.registerDevice(Authv1.RegisterDeviceRequest.newBuilder().setInfo(info).build(), headers)
+            } catch (err: StatusException) {
+                if (err.status.code != Status.Code.UNIMPLEMENTED) {
+                    throw err
+                }
+
+                logger.debug("RegisterDevice is not implemented by the Cluster. Falling back to the legacy registration")
+                registerDeviceLegacy(stub, info, headers)
+            }
         } catch (err: StatusException) {
             if (err.status.code == Status.Code.ALREADY_EXISTS) {
                 logger.debug("The Device is already registered to the domain $domain")
@@ -170,16 +174,23 @@ class Authenticator(
             throw err
         }
 
-        if (resp.requestsCount > 0) {
-            throw IllegalStateException("The Device registration requests are not supported on this platform")
-        }
+        logger.info("The Device is successfully registered to the domain $domain")
+    }
+
+    private suspend fun registerDeviceLegacy(
+        stub: AuthServiceGrpcKt.MainServiceCoroutineStub,
+        info: Authv1.RegisterDeviceRequest.Info,
+        headers: Metadata,
+    ) {
+        val resp = stub.registerDeviceBegin(
+            Authv1.RegisterDeviceBeginRequest.newBuilder().setInfo(info).build(),
+            headers,
+        )
 
         stub.registerDeviceFinish(
             Authv1.RegisterDeviceFinishRequest.newBuilder().setUid(resp.uid).build(),
             headers,
         )
-
-        logger.info("The Device is successfully registered to the domain $domain")
     }
 
     private fun getAuthStub(domain: String): AuthServiceGrpcKt.MainServiceCoroutineStub =

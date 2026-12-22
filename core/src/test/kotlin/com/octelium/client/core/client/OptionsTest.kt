@@ -50,8 +50,7 @@ class OptionsTest {
             val ret = getConnectOptions(null)
             assertEquals(Userv1.ConnectRequest.Initialize.L3Mode.V6, ret.l3Mode)
             assertEquals(TunnelMode.WIREGUARD, ret.tunnelMode)
-            assertEquals(DNSMode.DEFAULT, ret.dnsMode)
-            assertEquals(0, ret.mtu)
+            assertEquals(DNSMode.FULL, ret.dnsMode)
         }
 
         run {
@@ -61,13 +60,11 @@ class OptionsTest {
                     .setTunnelMode(ConnectionOptions.TunnelMode.QUICV0)
                     .setImplementationMode(ConnectionOptions.ImplementationMode.TUN)
                     .setDns(ConnectionOptions.DNS.newBuilder().setMode(ConnectionOptions.DNS.Mode.FULL))
-                    .setMtu(1400)
                     .build(),
             )
             assertEquals(Userv1.ConnectRequest.Initialize.L3Mode.BOTH, ret.l3Mode)
             assertEquals(TunnelMode.QUICV0, ret.tunnelMode)
             assertEquals(DNSMode.FULL, ret.dnsMode)
-            assertEquals(1400, ret.mtu)
         }
 
         assertInvalid("Unsupported implementationMode on this platform: 1") {
@@ -90,8 +87,11 @@ class OptionsTest {
             )
         }
 
-        assertInvalid("The MTU must be between 576 and 1500") {
-            getConnectOptions(ConnectionOptions.newBuilder().setMtu(9000).build())
+        for (mtu in listOf(576, 1400, 9000)) {
+            assertEquals(
+                getConnectOptions(null),
+                getConnectOptions(ConnectionOptions.newBuilder().setMtu(mtu).build()),
+            )
         }
 
         assertInvalid("Unsupported tunnelMode: 7") {
@@ -101,7 +101,13 @@ class OptionsTest {
 
     @Test
     fun testNormalizeConnectionOptions() {
-        assertEquals(ConnectionOptions.DNS.Mode.DEFAULT, normalizeConnectionOptions(null).dns.mode)
+        assertEquals(ConnectionOptions.DNS.Mode.FULL, normalizeConnectionOptions(null).dns.mode)
+        assertEquals(
+            ConnectionOptions.DNS.Mode.DISABLED,
+            normalizeConnectionOptions(
+                ConnectionOptions.newBuilder().setDns(ConnectionOptions.DNS.newBuilder().setMode(ConnectionOptions.DNS.Mode.DISABLED)).build(),
+            ).dns.mode,
+        )
         assertEquals(
             ConnectionOptions.DNS.Mode.FULL,
             normalizeConnectionOptions(

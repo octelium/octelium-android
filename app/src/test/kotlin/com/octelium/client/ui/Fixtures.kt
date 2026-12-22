@@ -39,7 +39,7 @@ fun getAuthenticatedDomain(
             .addAddresses(Metav1.DualStackNetwork.newBuilder().setV4("100.64.0.5/32").setV6("fdee:1::5/128"))
             .setDns(
                 ConnectionStatus.DNS.newBuilder()
-                    .setMode(ConnectionOptions.DNS.Mode.DEFAULT)
+                    .setMode(ConnectionOptions.DNS.Mode.FULL)
                     .setIsConfigured(true)
                     .addServers("fdee:1::53")
             )

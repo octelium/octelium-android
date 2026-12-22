@@ -133,6 +133,7 @@ class ConnectionStateTest {
             assertEquals(Userv1.ConnectRequest.Initialize.L3Mode.V6, ret.l3Mode)
             assertEquals(Userv1.ConnectRequest.Initialize.ConnectionType.UNSET, ret.connectionType)
             assertEquals(false, ret.ignoreDNS)
+            assertEquals(true, ret.wireguardPresharedKey)
             assertTrue(!ret.hasServiceOptions() && ret.publishedServicesCount == 0)
         }
 
@@ -147,6 +148,7 @@ class ConnectionStateTest {
             assertEquals(Userv1.ConnectRequest.Initialize.L3Mode.V4, ret.l3Mode)
             assertEquals(Userv1.ConnectRequest.Initialize.ConnectionType.QUICV0, ret.connectionType)
             assertEquals(true, ret.ignoreDNS)
+            assertEquals(false, ret.wireguardPresharedKey)
         }
     }
 }

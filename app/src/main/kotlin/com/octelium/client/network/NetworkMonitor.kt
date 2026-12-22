@@ -2,6 +2,7 @@ package com.octelium.client.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Log
@@ -49,12 +50,33 @@ class NetworkMonitor(
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
+        private var caps: NetworkCapabilities? = null
+        private var addresses: List<String>? = null
+
+        override fun onAvailable(network: Network) {
+            caps = null
+            addresses = null
+        }
+
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            this.caps = caps
+            update(network)
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) {
+            addresses = getAddresses(props)
+            update(network)
+        }
+
+        private fun update(network: Network) {
+            val caps = this.caps ?: return
+            val addresses = this.addresses ?: return
+
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
                 return
             }
 
-            val ret = getNetworkInfo(network, caps)
+            val ret = getNetworkInfo(network, caps, addresses)
             _network.value = network
             _info.value = ret
             state.value = getNetworkState(ret)
@@ -92,7 +114,16 @@ class NetworkMonitor(
         }
     }
 
-    private fun getNetworkInfo(network: Network, caps: NetworkCapabilities): NetworkInfo = NetworkInfo(
+    private fun getAddresses(props: LinkProperties): List<String> = props.linkAddresses
+        .map { it.address }
+        .filterNot { it.isLinkLocalAddress }
+        .mapNotNull { it.hostAddress }
+
+    private fun getNetworkInfo(
+        network: Network,
+        caps: NetworkCapabilities,
+        addresses: List<String>,
+    ): NetworkInfo = NetworkInfo(
         id = network.networkHandle.toString(),
         transport = when {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkTransport.WIFI
@@ -105,5 +136,6 @@ class NetworkMonitor(
         isCaptivePortal = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
         isMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
         isVPN = false,
+        addresses = addresses,
     )
 }

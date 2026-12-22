@@ -8,7 +8,6 @@ data class ConnectOptions(
     val l3Mode: Userv1.ConnectRequest.Initialize.L3Mode = Userv1.ConnectRequest.Initialize.L3Mode.V6,
     val tunnelMode: TunnelMode = TunnelMode.WIREGUARD,
     val dnsMode: DNSMode = DNSMode.DEFAULT,
-    val mtu: Int = 0,
 )
 
 data class Connection(
@@ -30,6 +29,7 @@ fun getInitializeRequest(opts: ConnectOptions): Userv1.ConnectRequest = Userv1.C
                 },
             )
             .setIgnoreDNS(opts.dnsMode == DNSMode.DISABLED)
+            .setWireguardPresharedKey(opts.tunnelMode == TunnelMode.WIREGUARD)
     )
     .build()
 

@@ -64,7 +64,7 @@ for abi in ${ABIS}; do
     "CARGO_TARGET_${TRIPLE_ENV}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,liboctelium.so" \
     "CC_${TRIPLE//-/_}=${CLANG}" \
     "AR_${TRIPLE//-/_}=${TOOLCHAIN}/llvm-ar" \
-    cargo build --release --lib --target "${TRIPLE}" --manifest-path "${SOURCE_DIR}/Cargo.toml"
+    cargo build --locked --release --lib --target "${TRIPLE}" --manifest-path "${SOURCE_DIR}/Cargo.toml" --target-dir "${SOURCE_DIR}/target"
 
   mkdir -p "${OUT_DIR}/${abi}"
   cp "${SOURCE_DIR}/target/${TRIPLE}/release/liboctelium.so" "${OUT_DIR}/${abi}/liboctelium.so"

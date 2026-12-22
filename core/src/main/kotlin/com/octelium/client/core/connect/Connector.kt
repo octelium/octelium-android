@@ -302,7 +302,6 @@ class Connector(
         preferences = TunnelPreferences(
             tunnelMode = opts.tunnelMode,
             dnsMode = opts.dnsMode,
-            mtu = opts.mtu,
         ),
     )
 

@@ -78,6 +78,7 @@ static struct {
 	jfieldID mtu;
 	jfieldID l3_mode;
 	jfieldID x25519_key;
+	jfieldID wireguard_preshared_key_root;
 	jfieldID addresses;
 	jfieldID gateways;
 	jfieldID dns_servers;
@@ -106,6 +107,7 @@ static struct {
 	jfieldID public_key;
 	jfieldID port;
 	jfieldID keepalive_seconds;
+	jfieldID use_preshared_key;
 } wireguard_fields;
 
 static struct {
@@ -264,6 +266,31 @@ static const char *get_string_field(JNIEnv *env, arena_t *a, jobject obj, jfield
 	return ret;
 }
 
+static const uint8_t *get_bytes_field(JNIEnv *env, arena_t *a, jobject obj, jfieldID field, size_t *len) {
+	*len = 0;
+
+	if (a->is_failed) {
+		return NULL;
+	}
+
+	jbyteArray data = (*env)->GetObjectField(env, obj, field);
+	if (data == NULL) {
+		return NULL;
+	}
+
+	jsize n = (*env)->GetArrayLength(env, data);
+
+	uint8_t *ret = arena_alloc(a, (size_t)n);
+	if (ret != NULL) {
+		(*env)->GetByteArrayRegion(env, data, 0, n, (jbyte *)ret);
+		*len = (size_t)n;
+	}
+
+	(*env)->DeleteLocalRef(env, data);
+
+	return ret;
+}
+
 static const char *const *get_string_array(JNIEnv *env, arena_t *a, jobjectArray arr, size_t *len) {
 	*len = 0;
 
@@ -333,6 +360,7 @@ static void get_gateway(JNIEnv *env, arena_t *a, jobject obj, octelium_gateway_t
 			itm->public_key = get_string_field(env, a, wg, wireguard_fields.public_key);
 			itm->port = (*env)->GetIntField(env, wg, wireguard_fields.port);
 			itm->keepalive_seconds = (*env)->GetIntField(env, wg, wireguard_fields.keepalive_seconds);
+			itm->use_preshared_key = (*env)->GetBooleanField(env, wg, wireguard_fields.use_preshared_key) ? 1 : 0;
 			ret->wireguard = itm;
 		}
 		(*env)->DeleteLocalRef(env, wg);
@@ -376,17 +404,9 @@ static int get_config(JNIEnv *env, arena_t *a, jobject obj, octelium_config_t *c
 		return -1;
 	}
 
-	jbyteArray key = (*env)->GetObjectField(env, obj, config_fields.x25519_key);
-	if (key != NULL) {
-		jsize n = (*env)->GetArrayLength(env, key);
-		uint8_t *ret = arena_alloc(a, (size_t)n);
-		if (ret != NULL) {
-			(*env)->GetByteArrayRegion(env, key, 0, n, (jbyte *)ret);
-			state->x25519_key = ret;
-			state->x25519_key_len = (size_t)n;
-		}
-		(*env)->DeleteLocalRef(env, key);
-	}
+	state->x25519_key = get_bytes_field(env, a, obj, config_fields.x25519_key, &state->x25519_key_len);
+	state->wireguard_preshared_key_root = get_bytes_field(env, a, obj, config_fields.wireguard_preshared_key_root,
+		&state->wireguard_preshared_key_root_len);
 
 	jobjectArray addresses = (*env)->GetObjectField(env, obj, config_fields.addresses);
 	if (addresses != NULL && !a->is_failed) {
@@ -568,6 +588,11 @@ static jobject new_last_error_result(JNIEnv *env, jint code) {
 	return new_result(env, code, 0, 0, code == OCTELIUM_OK ? NULL : lib.last_error());
 }
 
+static void free_ctx(JNIEnv *env, octelium_ctx_t *ctx) {
+	(*env)->DeleteGlobalRef(env, ctx->callbacks);
+	free(ctx);
+}
+
 static void on_event(void *ctx, const octelium_event_t *ev) {
 	octelium_ctx_t *c = ctx;
 
@@ -643,6 +668,7 @@ static int load_fields(JNIEnv *env) {
 	config_fields.mtu = (*env)->GetFieldID(env, cls, "mtu", "I");
 	config_fields.l3_mode = (*env)->GetFieldID(env, cls, "l3Mode", "I");
 	config_fields.x25519_key = (*env)->GetFieldID(env, cls, "x25519Key", "[B");
+	config_fields.wireguard_preshared_key_root = (*env)->GetFieldID(env, cls, "wireguardPresharedKeyRoot", "[B");
 	config_fields.addresses = (*env)->GetFieldID(env, cls, "addresses",
 		"[Lcom/octelium/client/lib/NativeDualStackNetwork;");
 	config_fields.gateways = (*env)->GetFieldID(env, cls, "gateways", "[Lcom/octelium/client/lib/NativeGateway;");
@@ -697,6 +723,7 @@ static int load_fields(JNIEnv *env) {
 	wireguard_fields.public_key = (*env)->GetFieldID(env, cls, "publicKey", "Ljava/lang/String;");
 	wireguard_fields.port = (*env)->GetFieldID(env, cls, "port", "I");
 	wireguard_fields.keepalive_seconds = (*env)->GetFieldID(env, cls, "keepAliveSeconds", "I");
+	wireguard_fields.use_preshared_key = (*env)->GetFieldID(env, cls, "usePresharedKey", "Z");
 	(*env)->DeleteLocalRef(env, cls);
 
 	if ((*env)->ExceptionCheck(env)) {
@@ -883,6 +910,10 @@ JNIEXPORT jobject JNICALL Java_com_octelium_client_lib_Native_newTunnel(JNIEnv *
 	}
 
 	ctx->callbacks = (*env)->NewGlobalRef(env, callbacks);
+	if (ctx->callbacks == NULL) {
+		free(ctx);
+		return new_result(env, OCTELIUM_ERR_INTERNAL, 0, 0, "Could not reference the callbacks");
+	}
 
 	octelium_tunnel_opts_t opts = {
 		.ctx = ctx,
@@ -899,12 +930,17 @@ JNIEXPORT jobject JNICALL Java_com_octelium_client_lib_Native_newTunnel(JNIEnv *
 	int32_t code = lib.tunnel_new(OCTELIUM_ABI_VERSION, &opts, &tunnel);
 	if (code != OCTELIUM_OK) {
 		jobject ret = new_last_error_result(env, code);
-		(*env)->DeleteGlobalRef(env, ctx->callbacks);
-		free(ctx);
+		free_ctx(env, ctx);
 		return ret;
 	}
 
-	return new_result(env, OCTELIUM_OK, (jlong)tunnel, (jlong)(intptr_t)ctx, NULL);
+	jobject ret = new_result(env, OCTELIUM_OK, (jlong)tunnel, (jlong)(intptr_t)ctx, NULL);
+	if (ret == NULL) {
+		lib.tunnel_free(tunnel);
+		free_ctx(env, ctx);
+	}
+
+	return ret;
 }
 
 JNIEXPORT jobject JNICALL Java_com_octelium_client_lib_Native_setConfig(JNIEnv *env, jclass cls,
@@ -1008,6 +1044,5 @@ JNIEXPORT void JNICALL Java_com_octelium_client_lib_Native_freeTunnel(JNIEnv *en
 		return;
 	}
 
-	(*env)->DeleteGlobalRef(env, c->callbacks);
-	free(c);
+	free_ctx(env, c);
 }

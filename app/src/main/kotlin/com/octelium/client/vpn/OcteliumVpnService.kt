@@ -146,7 +146,6 @@ class OcteliumVpnService : VpnService() {
     fun establish(domain: String, spec: TunnelSpec): EstablishedTunnel {
         val builder = Builder()
             .setSession(domain)
-            .setBlocking(true)
             .setMetered(false)
             .setConfigureIntent(Notifications.getMainActivityIntent(this))
             .addDisallowedApplication(packageName)

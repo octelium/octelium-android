@@ -28,6 +28,7 @@ class NativeGatewayWireGuard(
     @JvmField val publicKey: String,
     @JvmField val port: Int,
     @JvmField val keepAliveSeconds: Int,
+    @JvmField val usePresharedKey: Boolean,
 )
 
 @Keep
@@ -52,6 +53,7 @@ class NativeConfig(
     @JvmField val mtu: Int,
     @JvmField val l3Mode: Int,
     @JvmField val x25519Key: ByteArray?,
+    @JvmField val wireguardPresharedKeyRoot: ByteArray?,
     @JvmField val addresses: Array<NativeDualStackNetwork>,
     @JvmField val gateways: Array<NativeGateway>,
     @JvmField val dnsServers: Array<String>,

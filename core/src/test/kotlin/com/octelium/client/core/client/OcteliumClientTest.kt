@@ -136,11 +136,11 @@ class OcteliumClientTest {
         }
 
         run {
-            val req = cluster.registerRequests.single()
-            assertEquals(Authv1.RegisterDeviceBeginRequest.Info.OSType.ANDROID, req.info.osType)
-            assertEquals(getDeviceID(device.installationID), req.info.id)
-            assertEquals("Pixel", req.info.hostname)
-            awaitCondition { cluster.getCalls("RegisterDeviceFinish").isNotEmpty() }
+            val info = cluster.registerRequests.single()
+            assertEquals(Authv1.RegisterDeviceRequest.Info.OSType.ANDROID, info.osType)
+            assertEquals(getDeviceID(device.installationID), info.id)
+            assertEquals("Pixel", info.hostname)
+            assertTrue(cluster.getCalls("RegisterDeviceBegin").isEmpty())
         }
 
         run {
@@ -154,6 +154,19 @@ class OcteliumClientTest {
             val db = DB(stateDir, key)
             assertEquals("refresh-1", db.getSessionToken("example.com")?.refreshToken)
         }
+
+        c.close()
+    }
+
+    @Test
+    fun testRegisterDeviceLegacy() = runBlocking {
+        cluster.isLegacyRegistration = true
+
+        val c = getClient()
+        authenticate(c)
+
+        assertEquals(getDeviceID(device.installationID), cluster.registerRequests.single().id)
+        awaitCondition { cluster.getCalls("RegisterDeviceFinish").isNotEmpty() }
 
         c.close()
     }
@@ -281,7 +294,7 @@ class OcteliumClientTest {
             assertEquals("example.com", cfg.domain)
             assertEquals(cluster.state, cfg.state)
             assertEquals(TunnelMode.WIREGUARD, cfg.preferences.tunnelMode)
-            assertEquals(DNSMode.DEFAULT, cfg.preferences.dnsMode)
+            assertEquals(DNSMode.FULL, cfg.preferences.dnsMode)
             assertTrue(tunnel.networkStates.contains(true to "100"))
 
             val init = cluster.initRequests.first().initialize
@@ -304,7 +317,7 @@ class OcteliumClientTest {
             assertEquals("fdee:1::5/128", st.connection.addressesList.single().v6)
             assertEquals(listOf("fdee:1::53"), st.connection.dns.serversList)
             assertTrue(st.connection.dns.isConfigured)
-            assertEquals(Daemonv1.ConnectionOptions.DNS.Mode.DEFAULT, st.connection.options.dns.mode)
+            assertEquals(Daemonv1.ConnectionOptions.DNS.Mode.FULL, st.connection.options.dns.mode)
         }
 
         assertCode(Status.Code.FAILED_PRECONDITION) { c.connect("example.com") }
@@ -414,7 +427,7 @@ class OcteliumClientTest {
         val prefs = tunnels.single().configs.single().preferences
         assertEquals(TunnelMode.QUICV0, prefs.tunnelMode)
         assertEquals(DNSMode.DISABLED, prefs.dnsMode)
-        assertEquals(1400, prefs.mtu)
+        assertEquals(0, prefs.mtu)
 
         assertEquals(Daemonv1.ConnectionOptions.TunnelMode.QUICV0, st.connection.tunnelMode)
         assertEquals(Daemonv1.ConnectionOptions.DNS.Mode.DISABLED, st.connection.dns.mode)

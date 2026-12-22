@@ -72,7 +72,7 @@ class FakeCluster {
     val calls: MutableList<Pair<String, Metadata>> = Collections.synchronizedList(mutableListOf())
     val authenticateRequests: MutableList<Authv1.AuthenticateWithAuthenticationTokenRequest> =
         Collections.synchronizedList(mutableListOf())
-    val registerRequests: MutableList<Authv1.RegisterDeviceBeginRequest> = Collections.synchronizedList(mutableListOf())
+    val registerRequests: MutableList<Authv1.RegisterDeviceRequest.Info> = Collections.synchronizedList(mutableListOf())
     val initRequests: MutableList<Userv1.ConnectRequest> = Collections.synchronizedList(mutableListOf())
     val sessions = CopyOnWriteArrayList<Channel<Userv1.ConnectResponse>>()
 
@@ -81,6 +81,9 @@ class FakeCluster {
 
     @Volatile
     var expiresIn = 3600L
+
+    @Volatile
+    var isLegacyRegistration = false
 
     @Volatile
     var state: Userv1.ConnectionState = getConnectionState()
@@ -127,10 +130,19 @@ class FakeCluster {
         override suspend fun logout(request: Authv1.LogoutRequest): Authv1.LogoutResponse =
             Authv1.LogoutResponse.getDefaultInstance()
 
+        override suspend fun registerDevice(request: Authv1.RegisterDeviceRequest): Authv1.RegisterDeviceResponse {
+            if (isLegacyRegistration) {
+                throw StatusException(Status.UNIMPLEMENTED)
+            }
+
+            registerRequests.add(request.info)
+            return Authv1.RegisterDeviceResponse.getDefaultInstance()
+        }
+
         override suspend fun registerDeviceBegin(
             request: Authv1.RegisterDeviceBeginRequest,
         ): Authv1.RegisterDeviceBeginResponse {
-            registerRequests.add(request)
+            registerRequests.add(request.info)
             return Authv1.RegisterDeviceBeginResponse.newBuilder().setUid("register-1").build()
         }
 

@@ -419,7 +419,7 @@ class AppUITest {
 
         composeRule.onNodeWithText("Cluster").performClick()
         waitForText("Auto connect")
-        composeRule.onNodeWithText("Split DNS").assertExists()
+        composeRule.onNodeWithText("Full DNS").assertExists()
         capture("settings-cluster")
 
         composeRule.onNodeWithText("Auto connect").performClick()

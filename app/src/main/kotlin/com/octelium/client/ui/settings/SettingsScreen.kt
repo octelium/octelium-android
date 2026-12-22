@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,7 +72,6 @@ import com.octelium.client.core.domain.isAuthenticated
 import com.octelium.client.core.domain.isConnected
 import com.octelium.client.core.domain.isConnectionBusy
 import com.octelium.client.core.domain.toDomainSettings
-import com.octelium.client.core.domain.validateDomainSettingsForm
 import com.octelium.client.core.prefs.ThemeMode
 import com.octelium.client.core.prefs.getThemeModeLabel
 import com.octelium.client.runtime.RuntimeState
@@ -93,7 +91,6 @@ import com.octelium.client.ui.components.Label
 import com.octelium.client.ui.components.Notice
 import com.octelium.client.ui.components.OctButton
 import com.octelium.client.ui.components.OctIconButton
-import com.octelium.client.ui.components.OctTextField
 import com.octelium.client.ui.components.PageHeader
 import com.octelium.client.ui.components.SectionCard
 import com.octelium.client.ui.components.Segment
@@ -396,7 +393,6 @@ private fun DomainSettings(vm: MainViewModel, domain: String) {
         vm.updateDomainSettings(domain, toDomainSettings(domain, it))
     }
 
-    val formError = validateDomainSettingsForm(form)
     val isDirty = form != baseline
 
     val update: (DomainSettingsForm) -> Unit = {
@@ -414,12 +410,6 @@ private fun DomainSettings(vm: MainViewModel, domain: String) {
 
         mutation.error?.let {
             AlertBox(tone = AlertTone.RED, title = "Could not save", icon = R.drawable.ic_circle_alert) {
-                AlertText(text = it)
-            }
-        }
-
-        formError?.let {
-            AlertBox(tone = AlertTone.ORANGE, title = "Check the settings", icon = R.drawable.ic_triangle_alert) {
                 AlertText(text = it)
             }
         }
@@ -454,7 +444,7 @@ private fun DomainSettings(vm: MainViewModel, domain: String) {
 
             SettingRow(
                 title = "DNS",
-                description = "Android cannot route DNS queries per domain. While connected, the Cluster DNS resolves the DNS queries of the other apps unless DNS is disabled.",
+                description = "Full DNS resolves every domain of the other apps via the Cluster DNS while connected. Android does not support split DNS.",
                 isLast = true,
                 isStacked = true,
             ) {
@@ -481,26 +471,16 @@ private fun DomainSettings(vm: MainViewModel, domain: String) {
         ) {
             SectionCard(
                 title = "Networking",
-                description = "Leave these settings on Automatic unless instructed otherwise",
+                description = "Leave this setting on Automatic unless instructed otherwise",
                 icon = R.drawable.ic_network,
                 padding = 0.dp,
             ) {
-                SettingRow(title = "IP mode") {
+                SettingRow(title = "IP mode", isLast = true) {
                     SelectField(
                         options = L3_MODES.map { SelectOption(it, getL3ModeLabel(it)) },
                         value = form.l3Mode,
                         onValueChange = { it?.let { v -> update(form.copy(l3Mode = v)) } },
                         modifier = Modifier.width(150.dp),
-                    )
-                }
-
-                SettingRow(title = "MTU", description = "Leave it empty in order to let Octelium choose.", isLast = true) {
-                    OctTextField(
-                        value = form.mtu,
-                        onValueChange = { update(form.copy(mtu = it.filter { c -> c.isDigit() }.take(4))) },
-                        modifier = Modifier.width(110.dp),
-                        placeholder = "Auto",
-                        keyboardType = KeyboardType.Number,
                     )
                 }
             }
@@ -543,7 +523,6 @@ private fun DomainSettings(vm: MainViewModel, domain: String) {
                     onClick = { mutation.mutate(form) },
                     icon = R.drawable.ic_save,
                     isLoading = mutation.isPending,
-                    enabled = formError == null,
                 )
             }
         }

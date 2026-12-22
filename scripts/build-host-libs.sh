@@ -40,7 +40,7 @@ esac
 
 mkdir -p "${OUT_DIR}"
 
-cargo build --release --lib --manifest-path "${SOURCE_DIR}/Cargo.toml"
+cargo build --locked --release --lib --manifest-path "${SOURCE_DIR}/Cargo.toml" --target-dir "${SOURCE_DIR}/target"
 
 cp "${SOURCE_DIR}/target/release/${LIB_NAME}" "${OUT_DIR}/liboctelium.so"
 

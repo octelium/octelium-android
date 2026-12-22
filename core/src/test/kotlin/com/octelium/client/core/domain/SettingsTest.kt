@@ -4,7 +4,6 @@ import octelium.api.client.daemon.v1.Daemonv1.ConnectionOptions
 import octelium.api.client.daemon.v1.Daemonv1.DomainSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SettingsTest {
@@ -38,63 +37,32 @@ class SettingsTest {
                     tunnelMode = ConnectionOptions.TunnelMode.QUICV0,
                     dnsMode = ConnectionOptions.DNS.Mode.FULL,
                     l3Mode = ConnectionOptions.L3Mode.BOTH,
-                    mtu = "1400",
                 ),
                 ret,
             )
         }
-        run {
+        for ((mode, expected) in listOf(
+            ConnectionOptions.DNS.Mode.MODE_UNSPECIFIED to ConnectionOptions.DNS.Mode.FULL,
+            ConnectionOptions.DNS.Mode.DEFAULT to ConnectionOptions.DNS.Mode.FULL,
+            ConnectionOptions.DNS.Mode.FULL to ConnectionOptions.DNS.Mode.FULL,
+            ConnectionOptions.DNS.Mode.DISABLED to ConnectionOptions.DNS.Mode.DISABLED,
+        )) {
             val ret = getDomainSettingsForm(
                 DomainSettings.newBuilder()
                     .setConnectionOptions(
-                        ConnectionOptions.newBuilder()
-                            .setDns(ConnectionOptions.DNS.newBuilder().setMode(ConnectionOptions.DNS.Mode.MODE_UNSPECIFIED))
+                        ConnectionOptions.newBuilder().setDns(ConnectionOptions.DNS.newBuilder().setMode(mode))
                     )
                     .build(),
             )
-            assertEquals(ConnectionOptions.DNS.Mode.DEFAULT, ret.dnsMode)
-        }
-    }
-
-    @Test
-    fun testValidateDomainSettingsForm() {
-        assertNull(validateDomainSettingsForm(DomainSettingsForm()))
-        assertNull(validateDomainSettingsForm(DomainSettingsForm(mtu = " ")))
-        assertNull(validateDomainSettingsForm(DomainSettingsForm(mtu = "576", l3Mode = ConnectionOptions.L3Mode.V4)))
-        assertNull(validateDomainSettingsForm(DomainSettingsForm(mtu = "1280")))
-        assertNull(validateDomainSettingsForm(DomainSettingsForm(mtu = "1500")))
-        assertEquals(
-            "The MTU must be between 576 and 1500",
-            validateDomainSettingsForm(DomainSettingsForm(mtu = "575")),
-        )
-        assertEquals(
-            "The MTU must be between 576 and 1500",
-            validateDomainSettingsForm(DomainSettingsForm(mtu = "1501")),
-        )
-        assertEquals(
-            "The MTU must be between 576 and 1500",
-            validateDomainSettingsForm(DomainSettingsForm(mtu = "abc")),
-        )
-
-        for (itm in listOf(
-            ConnectionOptions.L3Mode.L3_MODE_UNSPECIFIED,
-            ConnectionOptions.L3Mode.BOTH,
-            ConnectionOptions.L3Mode.V6,
-        )) {
-            assertEquals(
-                "The MTU must be at least 1280 unless the IPv4 only mode is used",
-                validateDomainSettingsForm(DomainSettingsForm(mtu = "1279", l3Mode = itm)),
-            )
+            assertEquals(expected, ret.dnsMode)
         }
     }
 
     @Test
     fun testGetDNSModeOptionLabel() {
-        assertEquals("Split DNS", getDNSModeOptionLabel(ConnectionOptions.DNS.Mode.DEFAULT))
-        assertEquals("Split DNS", getDNSModeOptionLabel(ConnectionOptions.DNS.Mode.MODE_UNSPECIFIED))
         assertEquals("Full DNS", getDNSModeOptionLabel(ConnectionOptions.DNS.Mode.FULL))
         assertEquals("Disabled", getDNSModeOptionLabel(ConnectionOptions.DNS.Mode.DISABLED))
-        assertEquals(3, DNS_MODES.map { getDNSModeOptionLabel(it) }.toSet().size)
+        assertEquals(2, DNS_MODES.map { getDNSModeOptionLabel(it) }.toSet().size)
         assertEquals(3, TUNNEL_MODES.size)
         assertEquals(4, L3_MODES.size)
     }
@@ -105,7 +73,7 @@ class SettingsTest {
             val ret = toDomainSettings("example.com", DomainSettingsForm())
             assertEquals("example.com", ret.domain)
             assertFalse(ret.autoConnect)
-            assertEquals(ConnectionOptions.DNS.Mode.DEFAULT, ret.connectionOptions.dns.mode)
+            assertEquals(ConnectionOptions.DNS.Mode.FULL, ret.connectionOptions.dns.mode)
             assertEquals(0, ret.connectionOptions.mtu)
             assertFalse(ret.connectionOptions.hasServiceOptions())
             assertEquals(
@@ -119,11 +87,16 @@ class SettingsTest {
                 tunnelMode = ConnectionOptions.TunnelMode.WIREGUARD,
                 dnsMode = ConnectionOptions.DNS.Mode.DISABLED,
                 l3Mode = ConnectionOptions.L3Mode.V4,
-                mtu = " 1280 ",
             )
             val ret = toDomainSettings("example.com", form)
-            assertEquals(1280, ret.connectionOptions.mtu)
-            assertEquals(form.copy(mtu = "1280"), getDomainSettingsForm(ret))
+            assertEquals(form, getDomainSettingsForm(ret))
+        }
+        run {
+            val settings = DomainSettings.newBuilder()
+                .setConnectionOptions(ConnectionOptions.newBuilder().setMtu(576))
+                .build()
+            val ret = toDomainSettings("example.com", getDomainSettingsForm(settings))
+            assertEquals(0, ret.connectionOptions.mtu)
         }
     }
 }

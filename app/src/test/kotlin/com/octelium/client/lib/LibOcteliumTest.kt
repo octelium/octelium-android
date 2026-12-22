@@ -96,6 +96,7 @@ class LibOcteliumTest {
                 Userv1.Gateway.WireGuard.newBuilder()
                     .setPort(51820)
                     .setPublicKey("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=")
+                    .setUsePresharedKey(true)
             )
         }
 
@@ -105,6 +106,7 @@ class LibOcteliumTest {
     private fun getConfig(
         tunnelMode: TunnelMode = TunnelMode.WIREGUARD,
         key: ByteArray? = ByteArray(32) { 1 },
+        presharedKeyRoot: ByteArray? = null,
     ): TunnelConfig {
         val state = Userv1.ConnectionState.newBuilder()
             .setMtu(1400)
@@ -115,6 +117,7 @@ class LibOcteliumTest {
             .setCidr(Metav1.DualStackNetwork.newBuilder().setV4("10.100.0.0/16").setV6("fdee:100::/64"))
 
         key?.let { state.setX25519Key(ByteString.copyFrom(it)) }
+        presharedKeyRoot?.let { state.setWireguardPresharedKeyRoot(ByteString.copyFrom(it)) }
 
         return TunnelConfig(
             domain = "example.com",
@@ -140,7 +143,7 @@ class LibOcteliumTest {
         assertEquals(ABI_VERSION_MAJOR, Native.abiVersion() ushr 16)
         assertEquals(Native.hostABIVersion(), Native.abiVersion())
         assertTrue(LibOctelium.getVersion().isNotEmpty())
-        assertEquals("1.0", formatABIVersion(Native.abiVersion()))
+        assertEquals("2.0", formatABIVersion(Native.abiVersion()))
     }
 
     @Test
@@ -196,6 +199,26 @@ class LibOcteliumTest {
         } catch (err: TunnelException) {
             assertEquals(TunnelError.INVALID_STATE, err.error)
         }
+    }
+
+    @Test
+    fun testWireGuardPresharedKey() {
+        val handler = Handler()
+        val lib = LibOctelium.create(handler, LogLevel.DEBUG)
+
+        try {
+            lib.setConfig(getConfig(presharedKeyRoot = ByteArray(16) { 3 }))
+            fail()
+        } catch (err: TunnelException) {
+            assertEquals(TunnelError.INVALID_ARGUMENT, err.error)
+        }
+
+        lib.setConfig(getConfig(presharedKeyRoot = ByteArray(32) { 3 }))
+
+        val (_, req) = handler.awaitRequest()
+        assertTrue(req is TunnelRequest.ApplyNetworkConfig)
+
+        lib.close()
     }
 
     @Test
