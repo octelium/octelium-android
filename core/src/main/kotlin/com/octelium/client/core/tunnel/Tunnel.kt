@@ -60,6 +60,7 @@ data class TunnelStatus(
     val state: TunnelState,
     val error: TunnelError? = null,
     val message: String = "",
+    val revision: Long = 0,
 )
 
 data class DNSConfig(
@@ -100,7 +101,7 @@ interface TunnelHandler {
 }
 
 interface Tunnel : Closeable {
-    fun setConfig(config: TunnelConfig)
+    fun setConfig(config: TunnelConfig): Long
 
     fun setNetworkState(isAvailable: Boolean, id: String)
 

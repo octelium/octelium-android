@@ -71,6 +71,10 @@ The rule that the whole application follows is:
   the Connection keeps running. liboctelium asks for the short-lived access token whenever it
   (re)connects to a QUICv0 Gateway. liboctelium never talks to the Cluster API, never persists
   anything and never sees a refresh token.
+* Every configuration that is passed to liboctelium has a revision. The addresses and the DNS servers
+  of the Connection status belong to the last revision that liboctelium has completely applied.
+* The Layer 3 mode of a Cluster is automatic by default, i.e. IPv6 with a single fallback to IPv4 if
+  the Cluster refuses it.
 * Every network configuration requested by liboctelium is validated before being applied as a whole
   via `VpnService.Builder`. Default routes are refused, routes are canonicalized, the IP family that
   Octelium does not use is explicitly allowed to bypass the VPN and the application itself is

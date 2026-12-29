@@ -18,7 +18,7 @@ import com.octelium.client.core.tunnel.TunnelStatus
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
-const val ABI_VERSION_MAJOR = 3
+const val ABI_VERSION_MAJOR = 4
 
 private const val EVENT_STATE = 1
 private const val EVENT_LOG = 2
@@ -35,7 +35,7 @@ class LibOctelium private constructor(
 
     private val isClosed = AtomicBoolean(false)
 
-    override fun setConfig(config: TunnelConfig) {
+    override fun setConfig(config: TunnelConfig): Long {
         if (isClosed.get()) {
             throw TunnelException(TunnelError.INVALID_STATE, "The tunnel is closed")
         }
@@ -47,6 +47,8 @@ class LibOctelium private constructor(
             if (ret.code != 0) {
                 throw TunnelException(TunnelError.fromCode(ret.code), ret.message.orEmpty())
             }
+
+            return ret.value
         } finally {
             cfg.x25519Key?.fill(0)
             cfg.wireguardPresharedKeyRoot?.fill(0)
@@ -90,13 +92,22 @@ class LibOctelium private constructor(
         @Volatile
         var lib: LibOctelium? = null
 
-        override fun onEvent(type: Int, state: Int, error: Int, logLevel: Int, createdAt: Long, message: String?) {
+        override fun onEvent(
+            type: Int,
+            state: Int,
+            error: Int,
+            logLevel: Int,
+            createdAt: Long,
+            revision: Long,
+            message: String?,
+        ) {
             when (type) {
                 EVENT_STATE -> handler.onStatus(
                     TunnelStatus(
                         state = TunnelState.entries.getOrElse(state) { TunnelState.FAILED },
                         error = if (error == 0) null else TunnelError.fromCode(error),
                         message = message.orEmpty(),
+                        revision = revision,
                     ),
                 )
 
@@ -175,7 +186,7 @@ class LibOctelium private constructor(
                 throw TunnelException(TunnelError.fromCode(ret.code), ret.message.orEmpty())
             }
 
-            return LibOctelium(ret.handle, ret.context).also { callbacks.lib = it }
+            return LibOctelium(ret.value, ret.context).also { callbacks.lib = it }
         }
 
         private fun loadSystemLibraries() {

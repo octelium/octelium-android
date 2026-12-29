@@ -6,6 +6,7 @@ import octelium.api.main.user.v1.Userv1
 
 data class ConnectOptions(
     val l3Mode: Userv1.ConnectRequest.Initialize.L3Mode = Userv1.ConnectRequest.Initialize.L3Mode.V6,
+    val hasL3ModeFallback: Boolean = false,
     val tunnelMode: TunnelMode = TunnelMode.WIREGUARD,
     val dnsMode: DNSMode = DNSMode.DEFAULT,
 )

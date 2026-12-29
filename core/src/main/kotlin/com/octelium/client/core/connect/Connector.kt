@@ -106,11 +106,19 @@ class Connector(
     }
 
     private suspend fun doRun(tunnel: Tunnel, handler: Handler) {
+        var opts = this.opts
         var isConnected = false
         var attempt = 0
 
         while (true) {
-            val ret = tryConnect(tunnel, handler, isConnected)
+            val ret = tryConnect(opts, tunnel, handler, isConnected)
+
+            if (opts.hasL3ModeFallback && ret.err?.let { getStatusCode(it) } == Status.Code.INVALID_ARGUMENT) {
+                logger.debug("Falling back to IPv4 for the domain $domain")
+                opts = opts.copy(l3Mode = Userv1.ConnectRequest.Initialize.L3Mode.V4, hasL3ModeFallback = false)
+                continue
+            }
+
             if (!ret.needsReconnect) {
                 ret.err?.let { throw it }
                 return
@@ -132,7 +140,12 @@ class Connector(
         }
     }
 
-    private suspend fun tryConnect(tunnel: Tunnel, handler: Handler, wasConnected: Boolean): TryConnectResult {
+    private suspend fun tryConnect(
+        opts: ConnectOptions,
+        tunnel: Tunnel,
+        handler: Handler,
+        wasConnected: Boolean,
+    ): TryConnectResult {
         val token = try {
             credentials()
         } catch (err: CancellationException) {
@@ -143,7 +156,7 @@ class Connector(
 
         return try {
             coroutineScope {
-                doTryConnect(this, token, tunnel, handler, wasConnected).also { coroutineContext.cancelChildren() }
+                doTryConnect(this, token, opts, tunnel, handler, wasConnected).also { coroutineContext.cancelChildren() }
             }
         } catch (err: CancellationException) {
             throw err
@@ -155,6 +168,7 @@ class Connector(
     private suspend fun doTryConnect(
         scope: CoroutineScope,
         token: String,
+        opts: ConnectOptions,
         tunnel: Tunnel,
         handler: Handler,
         wasConnected: Boolean,
@@ -209,7 +223,8 @@ class Connector(
         val initAt = toInstant(initial.createdAt)
         var state = initial.state
 
-        tunnel.setConfig(getTunnelConfig(state))
+        val pending = ArrayDeque(listOf(tunnel.setConfig(getTunnelConfig(state)) to state))
+        var applied: Connection? = null
 
         scope.launch {
             while (true) {
@@ -221,21 +236,28 @@ class Connector(
         var isConnected = false
 
         fun onStatus(arg: TunnelStatus): TryConnectResult? {
-            tunnelStatus = arg
-
             val err = arg.error?.let { TunnelException(it, arg.message) }
 
-            when (arg.state) {
-                TunnelState.CONNECTED -> {
-                    if (!isConnected) {
-                        logger.info("Connected to the domain $domain")
-                    }
-                    isConnected = true
-                    onEvent(ConnectEvent.Connected(getConnection(state, handler)))
-                }
+            while (pending.isNotEmpty() && pending.first().first <= arg.revision) {
+                applied = getConnection(pending.removeFirst().second, handler)
+            }
 
-                TunnelState.CONNECTING, TunnelState.RECONNECTING -> when {
-                    isConnected -> onEvent(ConnectEvent.Reconnecting(err, getConnection(state, handler)))
+            val connection = applied
+
+            when (arg.state) {
+                TunnelState.CONNECTED, TunnelState.CONNECTING, TunnelState.RECONNECTING -> when {
+                    arg.state == TunnelState.CONNECTED && connection != null -> {
+                        if (!isConnected) {
+                            logger.info("Connected to the domain $domain")
+                        }
+                        if (err != null) {
+                            logger.warn("The Connection to the domain $domain is degraded: ${getErrorMessage(err)}")
+                        }
+                        isConnected = true
+                        onEvent(ConnectEvent.Connected(connection))
+                    }
+
+                    isConnected -> onEvent(ConnectEvent.Reconnecting(err, connection))
                     err == null -> {}
                     wasConnected -> onEvent(ConnectEvent.Reconnecting(err))
                     else -> onEvent(ConnectEvent.Connecting(err))
@@ -278,16 +300,13 @@ class Connector(
                         return TryConnectResult(isConnected = isConnected)
                     }
 
-                    state = reduceConnectionState(state, msg) ?: continue
+                    val next = reduceConnectionState(state, msg) ?: continue
 
                     try {
-                        tunnel.setConfig(getTunnelConfig(state))
+                        pending.addLast(tunnel.setConfig(getTunnelConfig(next)) to next)
+                        state = next
                     } catch (err: TunnelException) {
                         logger.error("Could not handle the state: ${err.message}")
-                    }
-
-                    if (isConnected && tunnelStatus.state == TunnelState.CONNECTED) {
-                        onEvent(ConnectEvent.Connected(getConnection(state, handler)))
                     }
                 }
             }

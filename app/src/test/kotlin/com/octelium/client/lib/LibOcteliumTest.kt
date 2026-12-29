@@ -122,7 +122,11 @@ class LibOcteliumTest {
         return TunnelConfig(
             domain = "example.com",
             state = state.build(),
-            preferences = TunnelPreferences(tunnelMode = tunnelMode, dnsMode = DNSMode.DEFAULT),
+            preferences = TunnelPreferences(
+                tunnelMode = tunnelMode,
+                dnsMode = DNSMode.DEFAULT,
+                keepAliveSeconds = -1,
+            ),
         )
     }
 
@@ -143,7 +147,7 @@ class LibOcteliumTest {
         assertEquals(ABI_VERSION_MAJOR, Native.abiVersion() ushr 16)
         assertEquals(Native.hostABIVersion(), Native.abiVersion())
         assertTrue(LibOctelium.getVersion().isNotEmpty())
-        assertEquals("3.0", formatABIVersion(Native.abiVersion()))
+        assertEquals("4.0", formatABIVersion(Native.abiVersion()))
     }
 
     @Test
@@ -159,7 +163,8 @@ class LibOcteliumTest {
             assertTrue(err.message!!.isNotEmpty())
         }
 
-        lib.setConfig(getConfig())
+        val revision = lib.setConfig(getConfig())
+        assertTrue(revision > 0)
 
         val (id, req) = handler.awaitRequest()
         assertTrue(req is TunnelRequest.ApplyNetworkConfig)
@@ -178,7 +183,7 @@ class LibOcteliumTest {
             assertEquals(0, lib.complete(id, TunnelResponse.ApplyNetworkConfig(getFD(fifo))))
         }
 
-        handler.awaitStatus { it.state == TunnelState.CONNECTED }
+        assertEquals(revision, handler.awaitStatus { it.state == TunnelState.CONNECTED }.revision)
 
         lib.setNetworkState(false, "")
         handler.awaitStatus { it.state == TunnelState.RECONNECTING }

@@ -49,6 +49,7 @@ class OptionsTest {
         run {
             val ret = getConnectOptions(null)
             assertEquals(Userv1.ConnectRequest.Initialize.L3Mode.V6, ret.l3Mode)
+            assertTrue(ret.hasL3ModeFallback)
             assertEquals(TunnelMode.WIREGUARD, ret.tunnelMode)
             assertEquals(DNSMode.FULL, ret.dnsMode)
         }
@@ -63,6 +64,7 @@ class OptionsTest {
                     .build(),
             )
             assertEquals(Userv1.ConnectRequest.Initialize.L3Mode.BOTH, ret.l3Mode)
+            assertFalse(ret.hasL3ModeFallback)
             assertEquals(TunnelMode.QUICV0, ret.tunnelMode)
             assertEquals(DNSMode.FULL, ret.dnsMode)
         }

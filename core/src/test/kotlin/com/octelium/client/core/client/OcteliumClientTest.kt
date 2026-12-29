@@ -20,6 +20,7 @@ import io.grpc.Metadata
 import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -432,6 +433,91 @@ class OcteliumClientTest {
         assertEquals(Daemonv1.ConnectionOptions.TunnelMode.QUICV0, st.connection.tunnelMode)
         assertEquals(Daemonv1.ConnectionOptions.DNS.Mode.DISABLED, st.connection.dns.mode)
         assertFalse(st.connection.dns.isConfigured)
+
+        c.close()
+    }
+
+    @Test
+    fun testL3ModeFallback() = runBlocking {
+        val c = getClient()
+        authenticate(c)
+
+        val getL3Modes = { cluster.initRequests.map { it.initialize.l3Mode } }
+
+        run {
+            cluster.connectError = Status.INVALID_ARGUMENT.withDescription("IPv6 is not supported")
+            connect(c)
+            assertEquals(
+                listOf(Userv1.ConnectRequest.Initialize.L3Mode.V6, Userv1.ConnectRequest.Initialize.L3Mode.V4),
+                getL3Modes(),
+            )
+
+            c.disconnect("example.com")
+            awaitDomain {
+                it.connection.state == ConnectionStatus.State.DISCONNECTED &&
+                    it.lastOperation.state == Daemonv1.Operation.State.SUCCEEDED
+            }
+        }
+
+        run {
+            c.updateDomainSettings(
+                "example.com",
+                Daemonv1.DomainSettings.newBuilder()
+                    .setConnectionOptions(
+                        Daemonv1.ConnectionOptions.newBuilder().setL3Mode(Daemonv1.ConnectionOptions.L3Mode.V6)
+                    )
+                    .build(),
+            )
+
+            cluster.connectError = Status.INVALID_ARGUMENT.withDescription("IPv6 is not supported")
+            c.connect("example.com")
+
+            val st = awaitDomain {
+                it.connection.state == ConnectionStatus.State.DISCONNECTED &&
+                    it.lastOperation.state == Daemonv1.Operation.State.FAILED
+            }
+            assertTrue(st.hasLastError())
+            assertEquals(3, getL3Modes().size)
+            assertEquals(Userv1.ConnectRequest.Initialize.L3Mode.V6, getL3Modes().last())
+        }
+
+        c.close()
+    }
+
+    @Test
+    fun testAppliedConfig() = runBlocking {
+        val c = getClient()
+        authenticate(c)
+        connect(c)
+
+        host.isPaused = true
+
+        cluster.send(
+            Userv1.ConnectResponse.newBuilder()
+                .setUpdateDNS(
+                    Userv1.ConnectResponse.UpdateDNS.newBuilder()
+                        .setDns(Userv1.DNS.newBuilder().addServers("fdee:1::54"))
+                )
+                .build(),
+        )
+
+        awaitCondition { tunnels.single().configs.size == 2 }
+        tunnels.single().setStatus(
+            TunnelStatus(TunnelState.CONNECTED, TunnelError.TRANSPORT, "A Gateway is unreachable"),
+        )
+        delay(100)
+
+        run {
+            val st = awaitDomain { it.connection.state == ConnectionStatus.State.CONNECTED }
+            assertEquals(listOf("fdee:1::53"), st.connection.dns.serversList)
+        }
+
+        host.isPaused = false
+
+        run {
+            val st = awaitDomain { it.connection.dns.serversList == listOf("fdee:1::54") }
+            assertEquals(ConnectionStatus.State.CONNECTED, st.connection.state)
+        }
 
         c.close()
     }

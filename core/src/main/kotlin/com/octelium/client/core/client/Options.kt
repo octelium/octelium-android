@@ -28,6 +28,7 @@ fun getConnectOptions(arg: ConnectionOptions?): ConnectOptions {
             ConnectionOptions.L3Mode.BOTH -> Userv1.ConnectRequest.Initialize.L3Mode.BOTH
             else -> Userv1.ConnectRequest.Initialize.L3Mode.V6
         },
+        hasL3ModeFallback = o.l3Mode == ConnectionOptions.L3Mode.L3_MODE_UNSPECIFIED,
         tunnelMode = if (o.tunnelMode == ConnectionOptions.TunnelMode.QUICV0) TunnelMode.QUICV0 else TunnelMode.WIREGUARD,
         dnsMode = when (o.dns.mode) {
             ConnectionOptions.DNS.Mode.DISABLED -> DNSMode.DISABLED

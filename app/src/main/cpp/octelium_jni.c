@@ -16,7 +16,8 @@ typedef const char *(*last_error_fn)(void);
 typedef int32_t (*tunnel_new_fn)(uint32_t abi_version, const octelium_tunnel_opts_t *opts,
 	uint64_t *tunnel);
 
-typedef int32_t (*tunnel_set_config_fn)(uint64_t tunnel, const octelium_config_t *config);
+typedef int32_t (*tunnel_set_config_fn)(uint64_t tunnel, const octelium_config_t *config,
+	uint64_t *revision);
 
 typedef int32_t (*tunnel_set_network_state_fn)(uint64_t tunnel,
 	const octelium_network_state_t *state);
@@ -577,9 +578,9 @@ done:
 	return ret;
 }
 
-static jobject new_result(JNIEnv *env, jint code, jlong handle, jlong ctx, const char *msg) {
+static jobject new_result(JNIEnv *env, jint code, jlong value, jlong ctx, const char *msg) {
 	jstring str = new_string(env, msg);
-	jobject ret = (*env)->NewObject(env, result_class, result_ctor, code, handle, ctx, str);
+	jobject ret = (*env)->NewObject(env, result_class, result_ctor, code, value, ctx, str);
 	(*env)->DeleteLocalRef(env, str);
 	return ret;
 }
@@ -607,7 +608,7 @@ static void on_event(void *ctx, const octelium_event_t *ev) {
 	}
 
 	(*env)->CallVoidMethod(env, c->callbacks, on_event_method, (jint)ev->type, (jint)ev->state,
-		(jint)ev->error, (jint)ev->log_level, (jlong)ev->created_at, msg);
+		(jint)ev->error, (jint)ev->log_level, (jlong)ev->created_at, (jlong)ev->revision, msg);
 	if ((*env)->ExceptionCheck(env)) {
 		(*env)->ExceptionClear(env);
 	}
@@ -800,7 +801,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 		return JNI_ERR;
 	}
 
-	on_event_method = (*env)->GetMethodID(env, callbacks_class, "onEvent", "(IIIIJLjava/lang/String;)V");
+	on_event_method = (*env)->GetMethodID(env, callbacks_class, "onEvent", "(IIIIJJLjava/lang/String;)V");
 	on_request_method = (*env)->GetMethodID(env, callbacks_class, "onRequest",
 		"(JILcom/octelium/client/lib/NativeNetworkConfig;)V");
 	(*env)->DeleteLocalRef(env, callbacks_class);
@@ -920,6 +921,8 @@ JNIEXPORT jobject JNICALL Java_com_octelium_client_lib_Native_newTunnel(JNIEnv *
 		.on_event = on_event,
 		.on_request = on_request,
 		.protect_socket = NULL,
+		.read_packets = NULL,
+		.write_packets = NULL,
 		.platform = OCTELIUM_PLATFORM_HOST,
 		.log_level = (uint32_t)log_level,
 		.device_name = NULL,
@@ -965,7 +968,12 @@ JNIEXPORT jobject JNICALL Java_com_octelium_client_lib_Native_setConfig(JNIEnv *
 		return new_result(env, OCTELIUM_ERR_INTERNAL, 0, 0, "Could not read the config");
 	}
 
-	jobject ret = new_last_error_result(env, lib.tunnel_set_config((uint64_t)tunnel, &cfg));
+	uint64_t revision = 0;
+
+	int32_t code = lib.tunnel_set_config((uint64_t)tunnel, &cfg, &revision);
+	jobject ret = code == OCTELIUM_OK
+		? new_result(env, code, (jlong)revision, 0, NULL)
+		: new_last_error_result(env, code);
 
 	arena_free(&a);
 

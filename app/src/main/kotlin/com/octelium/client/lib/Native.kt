@@ -4,7 +4,15 @@ import androidx.annotation.Keep
 
 @Keep
 interface NativeCallbacks {
-    fun onEvent(type: Int, state: Int, error: Int, logLevel: Int, createdAt: Long, message: String?)
+    fun onEvent(
+        type: Int,
+        state: Int,
+        error: Int,
+        logLevel: Int,
+        createdAt: Long,
+        revision: Long,
+        message: String?,
+    )
 
     fun onRequest(requestID: Long, type: Int, networkConfig: NativeNetworkConfig?)
 }
@@ -12,7 +20,7 @@ interface NativeCallbacks {
 @Keep
 class NativeResult(
     val code: Int,
-    val handle: Long,
+    val value: Long,
     val context: Long,
     val message: String?,
 )
