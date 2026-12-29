@@ -180,6 +180,9 @@ Android TV layouts, are recorded into `app/build/outputs/roborazzi` with:
 ./gradlew :app:testDebugUnitTest --tests 'com.octelium.client.ui.AppUITest' -Poctelium.screenshots=true
 ```
 
+Gradle resolves the Android runtime that is used by Robolectric. `robolectricAndroidAll` in
+`gradle/libs.versions.toml` must match the version expected by the used version of Robolectric.
+
 ## Updating the protobuf APIs
 
 `core/src/main/proto` is vendored out of the Octelium protobuf APIs repository together with the

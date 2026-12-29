@@ -121,8 +121,22 @@ val hostLibDir = providers.environmentVariable("OCTELIUM_HOST_LIB_DIR")
 
 val isScreenshotsRecorded = providers.gradleProperty("octelium.screenshots").orElse("false")
 
+val robolectricAndroidAll = configurations.create("robolectricAndroidAll") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+val robolectricDir = layout.buildDirectory.dir("robolectric")
+
+val syncRobolectricAndroidAll = tasks.register<Sync>("syncRobolectricAndroidAll") {
+    from(robolectricAndroidAll)
+    into(robolectricDir)
+}
+
 tasks.withType<Test>().configureEach {
+    dependsOn(syncRobolectricAndroidAll)
     systemProperty("octelium.hostLibDir", hostLibDir.get())
+    systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.path)
     systemProperty("roborazzi.test.record", isScreenshotsRecorded.get())
     systemProperty("roborazzi.output.dir", layout.buildDirectory.dir("outputs/roborazzi").get().asFile.path)
     jvmArgs(
@@ -159,6 +173,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.robolectric)
+    robolectricAndroidAll(libs.robolectric.android.all)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.androidx.compose.bom))
