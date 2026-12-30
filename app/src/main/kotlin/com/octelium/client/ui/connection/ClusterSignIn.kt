@@ -50,6 +50,7 @@ import com.octelium.client.core.domain.isOperationActive
 import com.octelium.client.core.domain.normalizeDomain
 import com.octelium.client.core.domain.validateDomain
 import com.octelium.client.ui.MainViewModel
+import com.octelium.client.ui.PRIVACY_POLICY_URL
 import com.octelium.client.ui.components.AlertBox
 import com.octelium.client.ui.components.AlertText
 import com.octelium.client.ui.components.BrandTile
@@ -58,6 +59,7 @@ import com.octelium.client.ui.components.OctButton
 import com.octelium.client.ui.components.OctTextField
 import com.octelium.client.ui.components.Reveal
 import com.octelium.client.ui.components.SectionCard
+import com.octelium.client.ui.components.TextLinkButton
 import com.octelium.client.ui.components.card
 import com.octelium.client.ui.components.rememberMutation
 import com.octelium.client.ui.rememberOpenURL
@@ -96,6 +98,21 @@ fun ClusterSignIn(
         onSuccess(op.domain.ifEmpty { target })
     }
 
+    val layout = OcteliumTheme.layout
+    val isSideBySide = !isCompact && layout.isWide && layout.isShort
+    val privacy: @Composable () -> Unit = {
+        Text(
+            text = "Your Cluster or identity provider verifies sign-in. Your Cluster uses your IP address, device name, " +
+                "OS and app-generated device ID for access control. Session tokens are encrypted on this device. " +
+                "Octelium Labs receives none of this data.",
+            modifier = Modifier.padding(top = 12.dp),
+            color = colors.muted,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+        )
+        TextLinkButton(text = "Privacy policy", onClick = { openURL(PRIVACY_POLICY_URL) })
+    }
+
     val form: @Composable ColumnScope.() -> Unit = {
         if (domain == null) {
             OctTextField(
@@ -128,10 +145,14 @@ fun ClusterSignIn(
             }
         }
 
+        if (!isSideBySide) {
+            privacy()
+        }
+
         OctButton(
             text = "Continue in browser",
             onClick = { mutation.mutate(Unit) },
-            modifier = Modifier.padding(top = if (domain == null || mutation.error != null) 16.dp else 0.dp),
+            modifier = Modifier.padding(top = 8.dp),
             size = ButtonSize.LG,
             icon = R.drawable.ic_log_in,
             fullWidth = true,
@@ -214,17 +235,15 @@ fun ClusterSignIn(
         }
     }
 
-    val layout = OcteliumTheme.layout
-
-    if (layout.isWide && layout.isShort) {
+    if (isSideBySide) {
         Row(
             modifier = modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Reveal(index = 0) { SignInHero(heroSize = 136.dp) }
-                Reveal(index = 1) { heading() }
+                Reveal(index = 0) { heading() }
+                privacy()
             }
 
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

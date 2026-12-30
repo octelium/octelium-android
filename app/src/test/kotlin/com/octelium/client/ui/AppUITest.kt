@@ -137,6 +137,8 @@ class AppUITest {
 
         waitForText("Welcome to Octelium")
         composeRule.onNodeWithText("Continue in browser").assertExists()
+        composeRule.onNodeWithText("Privacy policy").assertExists()
+        composeRule.onNodeWithText("app-generated device ID", substring = true).assertExists()
         composeRule.onNodeWithText("Signing in opens the Cluster Portal in your browser").assertExists()
         assertTrue(composeRule.onAllNodesWithText("Use an authentication Token").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithContentDescription("Account menu", substring = true).fetchSemanticsNodes().isEmpty())
@@ -206,6 +208,28 @@ class AppUITest {
 
         waitForText("alice@example.com")
         capture("connection-connected-dark")
+    }
+
+    @Test
+    fun testVpnDisclosure() {
+        val daemon = launch(listOf(getAuthenticatedDomain("example.com")))
+        waitForContentDescription("Connect")
+        composeRule.onNodeWithContentDescription("Connect").performClick()
+        waitForText("Agree and connect")
+        composeRule.onNodeWithText("Connect to example.com").assertExists()
+        composeRule.onNodeWithText("Full DNS is on by default", substring = true).assertExists()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        assertTrue(vm.vpnConsent.value.isEmpty())
+        assertTrue("Connect" !in daemon.calls)
+
+        composeRule.onNodeWithContentDescription("Connect").performClick()
+        waitForText("Agree and connect")
+        composeRule.onNodeWithText("Agree and connect").performClick()
+        composeRule.waitUntil(10_000) {
+            ShadowLooper.idleMainLooper()
+            vm.vpnConsent.value == setOf("example.com")
+        }
     }
 
     @Test
@@ -434,7 +458,7 @@ class AppUITest {
         composeRule.onNodeWithText("Add another Cluster").assertExists()
         capture("settings-clusters")
 
-        composeRule.onNodeWithContentDescription("More actions for staging.example.com").performClick()
+        composeRule.onNodeWithContentDescription("More actions for staging.example.com").performScrollTo().performClick()
         waitForText("Remove")
         capture("settings-clusters-menu")
     }

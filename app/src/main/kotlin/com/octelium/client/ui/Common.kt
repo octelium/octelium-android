@@ -44,6 +44,7 @@ import com.octelium.client.ui.theme.OcteliumTheme
 import octelium.api.client.daemon.v1.Daemonv1.DomainState
 
 val ContentMaxWidth = 720.dp
+const val PRIVACY_POLICY_URL = "https://octelium.com/legal/privacy"
 
 @Composable
 fun getScreenPadding(): Dp {
@@ -110,6 +111,8 @@ fun rememberConnectLauncher(
 ): (String) -> Unit {
     val context = LocalContext.current
     val hasRequestedNotifications by vm.hasRequestedNotifications.collectAsStateWithLifecycle()
+    val vpnConsent by vm.vpnConsent.collectAsStateWithLifecycle()
+    var disclosureDomain by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDomain by rememberSaveable { mutableStateOf<String?>(null) }
 
     val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -137,7 +140,7 @@ fun rememberConnectLauncher(
         pendingDomain?.let(requestVPN)
     }
 
-    return { domain ->
+    val requestPermissions: (String) -> Unit = { domain ->
         val shouldRequestNotifications = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             hasRequestedNotifications == false &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -149,6 +152,41 @@ fun rememberConnectLauncher(
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             requestVPN(domain)
+        }
+    }
+
+    val consent = rememberMutation<String>(onSuccess = { domain ->
+        disclosureDomain = null
+        requestPermissions(domain)
+    }) { vm.acceptVpnDisclosure(it) }
+
+    disclosureDomain?.let { domain ->
+        ConfirmDialog(
+            isOpen = true,
+            title = "Connect to $domain",
+            text = "Octelium uses Android’s VPN service to send traffic for configured routes through an encrypted " +
+                "tunnel to this Cluster, including in the background.\n\n" +
+                "Full DNS is on by default. It also sends DNS queries for unrelated sites from other apps to the Cluster. " +
+                "You can turn it off in Settings.\n\n" +
+                "The Cluster operator may log requests and DNS queries. Octelium Labs receives neither.",
+            confirmLabel = "Agree and connect",
+            onConfirm = { consent.mutate(domain) },
+            onDismiss = {
+                if (!consent.isPending) {
+                    disclosureDomain = null
+                    consent.reset()
+                }
+            },
+            isPending = consent.isPending,
+            error = consent.error,
+        )
+    }
+
+    return { domain ->
+        if (domain in vpnConsent) {
+            requestPermissions(domain)
+        } else {
+            disclosureDomain = domain
         }
     }
 }

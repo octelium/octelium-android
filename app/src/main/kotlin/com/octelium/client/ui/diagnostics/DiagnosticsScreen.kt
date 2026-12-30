@@ -101,7 +101,7 @@ fun DiagnosticsScreen(vm: MainViewModel) {
                 icon = R.drawable.ic_monitor,
             ) {
                 InfoGrid {
-                    item("Version") { InfoText(BuildConfig.RELEASE_TAG.ifEmpty { "Development build" }) }
+                    item("Version") { InfoText(BuildConfig.RELEASE_TAG.ifEmpty { BuildConfig.VERSION_NAME }) }
                     item("Build") { InfoText("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") }
                     item("Android") { InfoText("${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})") }
                     item("Architecture") { InfoText(Build.SUPPORTED_ABIS.firstOrNull() ?: "—") }

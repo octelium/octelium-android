@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.octelium.client.core.prefs.Prefs
 import com.octelium.client.core.prefs.ThemeMode
@@ -34,6 +35,20 @@ class PrefsRepository(private val dataStore: DataStore<Preferences>) {
         .map { itm ->
             normalizePrefs(itm[THEME], itm[PRIMARY_DOMAIN], itm[MULTI_CLUSTER])
         }
+
+    val vpnConsent: Flow<Set<String>> = dataStore.data.map { it[VPN_CONSENT].orEmpty() }
+
+    suspend fun acceptVpnDisclosure(domain: String) = edit {
+        it[VPN_CONSENT] = it[VPN_CONSENT].orEmpty() + domain
+    }
+
+    suspend fun clearVpnConsent(domain: String? = null) = edit {
+        if (domain == null) {
+            it.remove(VPN_CONSENT)
+        } else {
+            it[VPN_CONSENT] = it[VPN_CONSENT].orEmpty() - domain
+        }
+    }
 
     val hasRequestedNotifications: Flow<Boolean> = dataStore.data
         .catch { emit(emptyPreferences()) }
@@ -67,6 +82,7 @@ class PrefsRepository(private val dataStore: DataStore<Preferences>) {
 
     companion object {
         private val THEME = stringPreferencesKey("theme")
+        private val VPN_CONSENT = stringSetPreferencesKey("vpnConsentV1")
         private val PRIMARY_DOMAIN = stringPreferencesKey("primaryDomain")
         private val MULTI_CLUSTER = booleanPreferencesKey("multiCluster")
         private val HAS_REQUESTED_NOTIFICATIONS = booleanPreferencesKey("hasRequestedNotifications")

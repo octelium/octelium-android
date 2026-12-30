@@ -205,16 +205,37 @@ builds liboctelium out of it, bundles it and uploads a debug APK, an unsigned re
 along with the liboctelium commit in `LIBOCTELIUM_COMMIT`.
 
 `release.yaml` runs for semantic `v*.*.*` tags. It verifies that `octelium.version` of
-`gradle.properties` matches the tag, builds liboctelium out of the latest published liboctelium
-release, builds and verifies the signed APK and AAB, generates checksums and provenance and
-publishes a GitHub release. Android cannot install unsigned APKs, hence the release fails unless
-the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
-`ANDROID_KEY_PASSWORD` secrets are set.
+`gradle.properties` matches the tag and builds the published liboctelium release selected by
+`octelium.libVersion`. It verifies the signed APK and AAB, generates checksums and provenance
+and publishes a GitHub release. Play Console submission is separate.
+
+The direct APK uses `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
+and `ANDROID_KEY_PASSWORD`. The AAB uses the Play upload key from `ANDROID_UPLOAD_KEYSTORE_BASE64`,
+`ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS` and `ANDROID_UPLOAD_KEY_PASSWORD`.
+The base64 values encode the binary keystores. Keep both sets of secrets outside the repository.
 
 ## Releasing
 
+For internal testing, use the matching liboctelium checkout and leave `OCTELIUM_ANDROID_KEYSTORE`
+unset. Build the bundle locally and sign a separate copy with the Play upload key.
+
 ```bash
-make release VERSION=0.2.0
+make play-bundle
+jarsigner -keystore "$HOME/.local/share/octelium-signing/upload.p12" \
+  -signedjar app/build/outputs/bundle/release/octelium-play.aab \
+  app/build/outputs/bundle/release/app-release.aab octelium-upload
+jarsigner -verify app/build/outputs/bundle/release/octelium-play.aab
+```
+
+Upload `octelium-play.aab` to the internal testing track. This path does not require a GitHub
+release. Preserve the exact uploaded bundle and its mapping file.
+
+The first versions are already set. For the public GitHub releases, push the reviewed
+`liboctelium` tag `v0.4.0` first and wait for its source release before pushing the Android
+tag `v0.2.0`. Use the release helper only for later versions, for example one of the following.
+
+```bash
+make release VERSION=0.2.1
 make release-patch
 ```
 

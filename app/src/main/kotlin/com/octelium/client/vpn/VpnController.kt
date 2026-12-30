@@ -11,6 +11,7 @@ import com.octelium.client.core.tunnel.getAlwaysOnDomain
 import com.octelium.client.core.tunnel.getAutoConnectDomain
 import com.octelium.client.prefs.PrefsRepository
 import com.octelium.client.runtime.ClientRuntime
+import kotlinx.coroutines.flow.first
 import octelium.api.client.daemon.v1.Daemonv1.Operation
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -26,6 +27,7 @@ class VpnController(
     fun isPermissionGranted(): Boolean = VpnService.prepare(context) == null
 
     suspend fun connect(domain: String): Operation {
+        check(domain in prefs.vpnConsent.first()) { "Open Octelium and agree to the VPN connection for $domain." }
         if (!isPermissionGranted()) {
             throw IllegalStateException("The VPN permission is not granted")
         }
@@ -77,6 +79,11 @@ class VpnController(
                 return
             }
 
+            if (domain !in prefs.vpnConsent.first()) {
+                Notifications.notifyAlert(context, "VPN consent required", "Open Octelium and tap Connect for $domain.")
+                return
+            }
+
             client.connect(domain)
             refreshStatus(client)
         } catch (err: Exception) {
@@ -94,6 +101,9 @@ class VpnController(
 
         val client = runtime.awaitClient()
         val domain = getAutoConnectDomain(client.getStatus(), prefs.get().primaryDomain) ?: return
+        if (domain !in prefs.vpnConsent.first()) {
+            return
+        }
 
         try {
             connect(domain)

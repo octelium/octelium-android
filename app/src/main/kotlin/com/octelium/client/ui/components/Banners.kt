@@ -3,12 +3,13 @@ package com.octelium.client.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -164,7 +165,7 @@ fun ConfirmDialog(
             Text(text = title, color = colors.strong, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(text = text, color = colors.body, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 21.sp)
 
                 if (error != null) {
@@ -176,7 +177,11 @@ fun ConfirmDialog(
             }
         },
         confirmButton = {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OctButton(text = "Cancel", onClick = onDismiss, variant = ButtonVariant.OUTLINE)
                 OctButton(text = confirmLabel, onClick = onConfirm, isDanger = isDanger, isLoading = isPending)
             }

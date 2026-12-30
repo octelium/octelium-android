@@ -76,6 +76,7 @@ import com.octelium.client.core.prefs.ThemeMode
 import com.octelium.client.core.prefs.getThemeModeLabel
 import com.octelium.client.runtime.RuntimeState
 import com.octelium.client.ui.MainViewModel
+import com.octelium.client.ui.PRIVACY_POLICY_URL
 import com.octelium.client.ui.ScreenColumn
 import com.octelium.client.ui.SignOutDialog
 import com.octelium.client.ui.getDomainStatusLabel
@@ -315,7 +316,7 @@ private fun AppSettings(vm: MainViewModel, onNavigateToDiagnostics: () -> Unit) 
                     "This build was not created from a release tag."
                 },
             ) {
-                ValueText(BuildConfig.RELEASE_TAG.ifEmpty { "Development build" })
+                ValueText(BuildConfig.RELEASE_TAG.ifEmpty { BuildConfig.VERSION_NAME })
             }
 
             SettingRow(title = "liboctelium", description = "The embedded Octelium client library.") {
@@ -328,6 +329,14 @@ private fun AppSettings(vm: MainViewModel, onNavigateToDiagnostics: () -> Unit) 
                 onClick = onNavigateToDiagnostics,
             ) {
                 ChevronIcon()
+            }
+
+            SettingRow(
+                title = "Privacy policy",
+                description = "How Octelium handles your data.",
+                onClick = { openURL(PRIVACY_POLICY_URL) },
+            ) {
+                ExternalIcon()
             }
 
             SettingRow(

@@ -6,6 +6,7 @@ plugins {
 }
 
 val octeliumVersion = providers.gradleProperty("octelium.version").get()
+val libVersion = providers.gradleProperty("octelium.libVersion").get()
 val releaseTag = providers.environmentVariable("OCTELIUM_ANDROID_RELEASE_TAG").orElse("").get()
 val libDir = file(providers.gradleProperty("octelium.libDir").orElse(rootProject.file("liboctelium").path).get())
 
@@ -15,8 +16,11 @@ fun readLibInfo(name: String): String {
 }
 
 fun getVersionCode(version: String): Int {
+    require(Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})""").matches(version))
     val (major, minor, patch) = version.split(".").map { it.toInt() }
-    return major * 1_000_000 + minor * 1_000 + patch
+    val code = major * 1_000_000L + minor * 1_000L + patch
+    require(code in 1..2_100_000_000L) { "Invalid Android version code for $version" }
+    return code.toInt()
 }
 
 fun toBuildConfigString(arg: String): String = "\"" + arg.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -114,6 +118,23 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+}
+
+val checkReleaseLibraries = tasks.register("checkReleaseLibraries") {
+    val libraries = listOf("arm64-v8a", "x86_64").map { File(libDir, "$it/liboctelium.so") }
+    val version = File(libDir, "LIBOCTELIUM_VERSION")
+    val isTagged = releaseTag.isNotEmpty()
+    val expected = libVersion
+    doLast {
+        check(libraries.all { it.isFile && it.length() > 0 }) { "Build both Android ABIs with make build-liboctelium" }
+        if (isTagged) {
+            check(version.isFile && version.readText().trim() == expected) { "Expected liboctelium $expected" }
+        }
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+    dependsOn(checkReleaseLibraries)
 }
 
 val hostLibDir = providers.environmentVariable("OCTELIUM_HOST_LIB_DIR")

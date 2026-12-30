@@ -60,6 +60,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     val prefs: StateFlow<Prefs?> = container.prefs.prefs.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val vpnConsent = container.prefs.vpnConsent.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    suspend fun acceptVpnDisclosure(domain: String) = container.prefs.acceptVpnDisclosure(domain)
+
     val hasRequestedNotifications: StateFlow<Boolean?> =
         container.prefs.hasRequestedNotifications.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -153,6 +157,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _selectedDomain.value = null
         viewModelScope.launch {
             container.prefs.setPrimaryDomain(null)
+            container.prefs.clearVpnConsent()
         }
         container.cluster.close()
         container.runtime.reset()
@@ -196,6 +201,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun logout(domain: String): Daemonv1.Operation {
         val client = container.runtime.awaitClient()
         val ret = client.logout(domain)
+        container.prefs.clearVpnConsent(domain)
         container.cluster.invalidate(domain)
         container.statusStore.update(client.getStatus())
         return ret
@@ -204,6 +210,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun deleteDomain(domain: String): Daemonv1.Operation {
         val client = container.runtime.awaitClient()
         val ret = client.deleteDomain(domain)
+        container.prefs.clearVpnConsent(domain)
         container.cluster.invalidate(domain)
 
         if (prefs.value?.primaryDomain == domain) {

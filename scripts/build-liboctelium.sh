@@ -36,6 +36,12 @@ TOOLCHAIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/$(uname -s | tr '[:upper
 COMMIT="$(git -C "${SOURCE_DIR}" rev-parse HEAD)"
 TAG="${LIBOCTELIUM_TAG:-$(git -C "${SOURCE_DIR}" describe --tags --exact-match --match 'v*.*.*' 2>/dev/null || true)}"
 BRANCH="$(git -C "${SOURCE_DIR}" rev-parse --abbrev-ref HEAD)"
+VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' "${SOURCE_DIR}/Cargo.toml")"
+
+if [ -n "${LIBOCTELIUM_TAG:-}" ] && [ "${TAG}" != "v${VERSION}" ]; then
+  echo "Expected ${TAG}, found liboctelium ${VERSION}" >&2
+  exit 1
+fi
 
 rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
@@ -72,6 +78,7 @@ done
 
 printf '%s\n' "${COMMIT}" > "${OUT_DIR}/LIBOCTELIUM_COMMIT"
 printf '%s\n' "${TAG:-${BRANCH}}" > "${OUT_DIR}/LIBOCTELIUM_REF"
+printf '%s\n' "${VERSION}" > "${OUT_DIR}/LIBOCTELIUM_VERSION"
 
 "${ROOT}/scripts/check-elf-alignment.sh" "${OUT_DIR}"
 

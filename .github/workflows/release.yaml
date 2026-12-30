@@ -27,6 +27,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$RELEASE_VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
           expected="${RELEASE_VERSION#v}"
           version="$(sed -n 's/^octelium.version=\(.*\)$/\1/p' gradle.properties)"
           [[ "$version" == "$expected" ]]
@@ -36,8 +37,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          requested="$(gh release view --repo octelium/liboctelium --json tagName --jq .tagName)"
-          [[ "$requested" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          requested="v$(sed -n 's/^octelium\.libVersion=//p' gradle.properties)"
+          [[ "$requested" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          published="$(gh release view "$requested" --repo octelium/liboctelium --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')"
+          [[ "$published" == "$requested" ]]
           echo "tag=$requested" >> "$GITHUB_OUTPUT"
 
   build:
@@ -87,30 +90,22 @@ jobs:
         run: ./scripts/build-host-libs.sh
       - name: Test
         run: ./gradlew --no-configuration-cache :core:test :app:testDebugUnitTest :app:lintRelease
-      - name: Prepare the signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::The ANDROID_${name} secret is not set. Android releases must be signed."
-              exit 1
-            fi
-          done
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/octelium.jks"
-          echo "OCTELIUM_ANDROID_KEYSTORE=$RUNNER_TEMP/octelium.jks" >> "$GITHUB_ENV"
-      - name: Build application
+      - name: Sign the direct APK
         env:
           OCTELIUM_ANDROID_RELEASE_TAG: ${{ github.ref_name }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           OCTELIUM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           OCTELIUM_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           OCTELIUM_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-configuration-cache :app:assembleRelease :app:bundleRelease
+        run: ./scripts/sign-release.sh :app:assembleRelease
+      - name: Sign the Play bundle
+        env:
+          OCTELIUM_ANDROID_RELEASE_TAG: ${{ github.ref_name }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          OCTELIUM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          OCTELIUM_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          OCTELIUM_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: ./scripts/sign-release.sh :app:bundleRelease
       - name: Verify the artifacts
         shell: bash
         run: |
