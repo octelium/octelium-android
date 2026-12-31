@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -70,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.octelium.client.R
 import com.octelium.client.ui.theme.OcteliumTheme
-import com.octelium.client.ui.theme.Ubuntu
 
 private val InputShape = RoundedCornerShape(10.dp)
 
@@ -121,7 +121,9 @@ fun OctTextField(
     onImeAction: (() -> Unit)? = null,
     enabled: Boolean = true,
     error: String? = null,
+    isLarge: Boolean = false,
 ) {
+    val shape = if (isLarge) RoundedCornerShape(14.dp) else InputShape
     val colors = OcteliumTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
@@ -155,7 +157,7 @@ fun OctTextField(
             interactionSource = interaction,
             textStyle = TextStyle(
                 color = if (enabled) colors.strong else colors.faint,
-                fontFamily = Ubuntu,
+                fontFamily = LocalTextStyle.current.fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 16.sp,
             ),
@@ -173,21 +175,21 @@ fun OctTextField(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 46.dp)
+                        .heightIn(min = if (isLarge) 54.dp else 46.dp)
                         .focusGlow(glowColor)
-                        .clip(InputShape)
+                        .clip(shape)
                         .background(if (enabled) colors.surface else colors.surface3)
-                        .border(1.dp, borderColor, InputShape)
-                        .padding(horizontal = 12.dp),
+                        .border(1.dp, borderColor, shape)
+                        .padding(horizontal = if (isLarge) 16.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isLarge) 12.dp else 10.dp),
                 ) {
                     if (leadingIcon != null) {
                         Icon(
                             painter = painterResource(leadingIcon),
                             contentDescription = null,
-                            tint = if (isFocused) colors.body else colors.faint,
-                            modifier = Modifier.size(17.dp),
+                            tint = if (isFocused) colors.body else if (isLarge) colors.muted else colors.faint,
+                            modifier = Modifier.size(if (isLarge) 20.dp else 17.dp),
                         )
                     }
 
@@ -195,8 +197,8 @@ fun OctTextField(
                         if (value.isEmpty() && placeholder != null) {
                             Text(
                                 text = placeholder,
-                                color = colors.faint,
-                                fontWeight = FontWeight.Normal,
+                                color = if (isLarge) colors.muted else colors.faint,
+                                fontWeight = if (isLarge) FontWeight.Medium else FontWeight.Normal,
                                 fontSize = 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

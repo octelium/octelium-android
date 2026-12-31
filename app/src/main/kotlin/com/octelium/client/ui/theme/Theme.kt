@@ -28,6 +28,12 @@ val Ubuntu = FontFamily(
     Font(R.font.ubuntu_bold, FontWeight.ExtraBold),
 )
 
+val PlusJakartaSans = FontFamily(
+    Font(R.font.plus_jakarta_sans_500, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_600, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_700, FontWeight.Bold),
+)
+
 object OcteliumTheme {
     val colors: OcteliumColors
         @Composable

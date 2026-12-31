@@ -65,7 +65,7 @@ fun Avatar(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (colors.isDark) Color(0xFF52525B) else Color(0xFF3F3F46))
+            .background(colors.inverse)
             .border(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.05f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -81,8 +81,8 @@ fun Avatar(
 
                     initials.isNotEmpty() -> Text(
                         text = initials,
-                        color = Color.White,
-                        fontWeight = FontWeight.Medium,
+                        color = colors.inverseFg,
+                        fontWeight = FontWeight.Bold,
                         fontSize = (size.value * 0.36f).sp,
                         maxLines = 1,
                     )
@@ -90,7 +90,7 @@ fun Avatar(
                     else -> Icon(
                         painter = painterResource(R.drawable.ic_user_round),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = colors.inverseFg,
                         modifier = Modifier.size(size * 0.5f),
                     )
                 }

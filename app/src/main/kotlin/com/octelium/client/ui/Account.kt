@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,8 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,26 +54,39 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.octelium.client.R
+import com.octelium.client.core.cluster.getClusterDisplayName
 import com.octelium.client.core.cluster.getUserDisplayName
 import com.octelium.client.core.cluster.getUserEmail
 import com.octelium.client.core.cluster.getUserPicURL
 import com.octelium.client.core.domain.ConnectivityTone
+import com.octelium.client.core.domain.LabelTone
 import com.octelium.client.core.domain.getAuthenticationStateLabel
 import com.octelium.client.core.domain.getConnectionStateLabel
 import com.octelium.client.core.domain.getConnectionStateTone
 import com.octelium.client.core.domain.getDomainState
 import com.octelium.client.core.domain.isAuthenticated
+import com.octelium.client.core.domain.isConnected
 import com.octelium.client.core.domain.isConnectionBusy
+import com.octelium.client.core.domain.printTimeAgo
+import com.octelium.client.core.domain.printTimeUntil
+import com.octelium.client.core.network.getNetworkLabel
 import com.octelium.client.ui.components.Avatar
 import com.octelium.client.ui.components.BrandTile
+import com.octelium.client.ui.components.CopyText
+import com.octelium.client.ui.components.InfoText
+import com.octelium.client.ui.components.Label
 import com.octelium.client.ui.components.StatusDot
 import com.octelium.client.ui.components.rememberFocusRing
+import com.octelium.client.ui.connection.InfoGrid
+import com.octelium.client.ui.connection.TunnelCard
 import com.octelium.client.ui.theme.AlertTone
 import com.octelium.client.ui.theme.EmphasizedEasing
 import com.octelium.client.ui.theme.OcteliumTheme
 import com.octelium.client.ui.theme.getConnectivityToneColors
+import kotlinx.coroutines.delay
 import octelium.api.client.daemon.v1.Daemonv1.AuthenticationStatus
 import octelium.api.client.daemon.v1.Daemonv1.DomainState
+import java.time.Instant
 
 fun getDomainStatusLabel(arg: DomainState?): String = when {
     arg == null -> "Not set up"
@@ -202,13 +220,24 @@ fun AccountSheet(
     val account by vm.account.collectAsStateWithLifecycle()
     val data = account?.takeIf { it.domain == domain }?.status
     val name = getUserDisplayName(data)
+    val status by vm.status.collectAsStateWithLifecycle()
+    val state = getDomainState(status, domain) ?: return
+    val authentication = state.authentication
+    var now by remember(authentication) { mutableStateOf(Instant.now()) }
+
+    LaunchedEffect(authentication) {
+        while (true) {
+            delay(60_000)
+            now = Instant.now()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface,
     ) {
-        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
             Row(
                 modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -247,6 +276,31 @@ fun AccountSheet(
                 }
             }
 
+            InfoGrid(modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp)) {
+                item("Authentication") { InfoText(getAuthenticationStateLabel(authentication.state)) }
+                if (data != null) {
+                    getClusterDisplayName(data)?.let { item("Cluster") { InfoText(it) } }
+                    if (data.user.metadata.name.isNotEmpty()) {
+                        item("User") { CopyText(value = data.user.metadata.name) }
+                    }
+                    if (data.session.metadata.name.isNotEmpty()) {
+                        item("Session") { CopyText(value = data.session.metadata.name) }
+                    }
+                    item("Cluster-side state") {
+                        val isSessionConnected = data.session.status.isConnected
+                        Label(
+                            text = if (isSessionConnected) "Connected" else "Not connected",
+                            tone = if (isSessionConnected) LabelTone.EMERALD else LabelTone.SLATE,
+                            hasDot = true,
+                        )
+                    }
+                }
+                item("Credentials updated") { InfoText(printTimeAgo(authentication.authenticatedAt, now)) }
+                if (authentication.hasExpiresAt()) {
+                    item("Credentials expire") { InfoText(printTimeUntil(authentication.expiresAt, now)) }
+                }
+            }
+
             HorizontalDivider(modifier = Modifier.padding(bottom = 8.dp), color = colors.line)
 
             SheetItem("Connection", R.drawable.ic_activity, onClick = { onNavigate(Routes.CONNECTION) })
@@ -282,7 +336,7 @@ fun ClusterSwitcherSheet(vm: MainViewModel, onDismiss: () -> Unit, onManageClust
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface,
     ) {
-        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
             Text(
                 text = "CLUSTERS",
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
@@ -338,6 +392,11 @@ fun ClusterSwitcherSheet(vm: MainViewModel, onDismiss: () -> Unit, onManageClust
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = colors.line)
 
             SheetItem("Manage Clusters", R.drawable.ic_layers, onClick = onManageClusters)
+
+            if (current != null && isConnected(current)) {
+                val networkInfo by vm.networkInfo.collectAsStateWithLifecycle()
+                TunnelCard(current, networkInfo = getNetworkLabel(networkInfo), modifier = Modifier.padding(top = 12.dp))
+            }
         }
     }
 }

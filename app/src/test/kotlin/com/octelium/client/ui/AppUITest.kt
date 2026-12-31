@@ -2,10 +2,13 @@ package com.octelium.client.ui
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -37,6 +41,7 @@ import kotlinx.coroutines.cancel
 import octelium.api.client.daemon.v1.Daemonv1
 import octelium.api.client.daemon.v1.Daemonv1.ConnectionStatus
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,20 +140,77 @@ class AppUITest {
     fun testSignIn() {
         launch(emptyList())
 
-        waitForText("Welcome to Octelium")
+        waitForText("Sign in to Octelium")
         composeRule.onNodeWithText("Continue in browser").assertExists()
         composeRule.onNodeWithText("Privacy policy").assertExists()
-        composeRule.onNodeWithText("app-generated device ID", substring = true).assertExists()
-        composeRule.onNodeWithText("Signing in opens the Cluster Portal in your browser").assertExists()
+        composeRule.onNodeWithText("Connect this device to your Cluster.").assertIsDisplayed()
+        composeRule.onNodeWithText("What data is shared?").assertIsDisplayed()
+        composeRule.onNodeWithText("app-generated device ID", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Services").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Connect").assertDoesNotExist()
         assertTrue(composeRule.onAllNodesWithText("Use an authentication Token").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithContentDescription("Account menu", substring = true).fetchSemanticsNodes().isEmpty())
         capture("sign-in")
 
-        composeRule.onNode(hasText("example.com")).performTextInput("invalid")
+        composeRule.onNodeWithText("Cluster domain").performClick()
+        waitForText("Enter the domain your organization gave you", substring = true)
+        composeRule.onNodeWithText("Cluster domain").performClick()
+        composeRule.onNodeWithText("What data is shared?").performClick()
+        waitForText("app-generated device ID", substring = true)
+        composeRule.onNodeWithText("identity provider verifies", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("What data is shared?").performClick()
+
+        composeRule.onNode(hasText("access.example.com")).performTextInput("invalid")
         composeRule.onNodeWithText("Continue in browser").performClick()
 
         waitForText("Invalid Cluster domain")
         composeRule.onNodeWithText("Could not start sign in").assertExists()
+    }
+
+    @Test
+    fun testConnectionMark() {
+        val daemon = launch(listOf(getLoggedOutDomain("example.com")))
+        waitForText("Sign in to example.com")
+        val mark = composeRule.onNodeWithTag("Octelium mark")
+        val bounds = mark.getUnclippedBoundsInRoot()
+
+        fun assertCentered() {
+            assertEquals(bounds, mark.getUnclippedBoundsInRoot())
+            val image = mark.captureToImage().toPixelMap()
+            val center = image.width / 2
+            assertTrue(image[center, center].red > 0.8f)
+            assertTrue(image[center / 2, center - center / 12].red < 0.1f)
+            assertTrue(image[center * 3 / 2, center + center / 12].red < 0.1f)
+        }
+
+        assertCentered()
+        daemon.setDomain(getAuthenticatedDomain("example.com"))
+        waitForText("Tap the icon to connect.")
+        assertCentered()
+        daemon.setDomain(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTING))
+        waitForText("Establishing a secure tunnel…")
+        capture("connection-connecting")
+        daemon.setDomain(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED))
+        waitForText("Tap the icon to disconnect.")
+        assertCentered()
+        daemon.setDomain(getAuthenticatedDomain("example.com", ConnectionStatus.State.DISCONNECTING))
+        waitForText("Closing the secure tunnel…")
+        daemon.setDomain(getLoggedOutDomain("example.com"))
+        waitForText("Sign in to example.com")
+        assertCentered()
+        composeRule.onNodeWithContentDescription("Connect").assertDoesNotExist()
+        composeRule.onNodeWithText("Sign out").assertDoesNotExist()
+    }
+
+    @Test
+    fun testSettingsFromSignIn() {
+        launch(emptyList())
+        waitForText("Sign in to Octelium")
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        waitForText("Theme")
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        waitForText("Sign in to Octelium")
+        composeRule.onNodeWithText("Continue in browser").assertIsDisplayed()
     }
 
     @Test
@@ -158,8 +220,8 @@ class AppUITest {
             resolver = { getHostCheck(it, emptyList(), listOf("192.0.2.1")) },
         )
 
-        waitForText("Welcome to Octelium")
-        composeRule.onNode(hasText("example.com")).performTextInput("c01.example.com")
+        waitForText("Sign in to Octelium")
+        composeRule.onNode(hasText("access.example.com")).performTextInput("c01.example.com")
         composeRule.onNodeWithText("Continue in browser").performClick()
 
         waitForText("Could not start sign in")
@@ -173,7 +235,7 @@ class AppUITest {
     fun testSignInDark() {
         launch(emptyList())
 
-        waitForText("Welcome to Octelium")
+        waitForText("Sign in to Octelium")
         capture("sign-in-dark")
     }
 
@@ -181,27 +243,33 @@ class AppUITest {
     fun testConnected() {
         val daemon = launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
 
-        waitForText("Tunnel")
-        composeRule.onNodeWithContentDescription("Disconnect").assertExists()
-        composeRule.onNodeWithText("Signed in").assertExists()
-        composeRule.onNodeWithText("CREDENTIALS UPDATED").assertExists()
-        composeRule.onNodeWithText("2 hours ago").assertExists()
-        composeRule.onNodeWithText("in 19 hours").assertExists()
-        composeRule.onNodeWithText("WireGuard").assertExists()
-        composeRule.onNodeWithText("100.64.0.5/32").assertExists()
-        composeRule.onNodeWithText("Secured for 1h 2m").assertExists()
-        assertTrue(composeRule.onAllNodesWithText("Connected").fetchSemanticsNodes().size >= 2)
-
         waitForText("alice@example.com")
-        waitForContentDescription("Account menu for alice")
+        composeRule.onNodeWithText("Connected").assertIsDisplayed()
+        composeRule.onNodeWithText("Tap the icon to disconnect.").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Disconnect").assertExists()
+        composeRule.onNodeWithText("Account").assertIsDisplayed()
+        composeRule.onNodeWithText("Tunnel").assertDoesNotExist()
         capture("connection-connected")
 
         composeRule.onNodeWithContentDescription("Disconnect").performClick()
 
         composeRule.waitUntil(10_000) { daemon.calls.contains("Disconnect") }
-        waitForText("Tap to connect this device to your Cluster")
+        waitForText("Tap the icon to connect.")
         composeRule.onNodeWithContentDescription("Connect").assertExists()
         assertTrue(composeRule.onAllNodesWithText("Tunnel").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun testTunnelDetails() {
+        launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
+
+        waitForText("Cluster")
+        composeRule.onNodeWithText("Cluster").performClick()
+        waitForText("Tunnel")
+        composeRule.onNodeWithText("WireGuard").assertExists()
+        composeRule.onNodeWithText("100.64.0.5/32").assertExists()
+        composeRule.onNodeWithText("Secured for 1h 2m").assertExists()
+        capture("connection-tunnel")
     }
 
     @Test
@@ -211,6 +279,15 @@ class AppUITest {
 
         waitForText("alice@example.com")
         capture("connection-connected-dark")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun testDisconnectedDark() {
+        launch(listOf(getAuthenticatedDomain("example.com")))
+
+        waitForText("alice@example.com")
+        capture("connection-disconnected-dark")
     }
 
     @Test
@@ -244,10 +321,10 @@ class AppUITest {
             ),
         )
 
-        waitForText("Tap to connect this device to your Cluster")
-        assertTrue(composeRule.onAllNodesWithText("Disconnected").fetchSemanticsNodes().size >= 2)
+        waitForText("Tap the icon to connect.")
+        composeRule.onNodeWithText("Disconnected").assertIsDisplayed()
         composeRule.onNodeWithText("Services").assertExists()
-        waitForText("Cluster default")
+        waitForText("alice@example.com")
         capture("connection-disconnected")
 
         composeRule.onNodeWithText("Sign out").performScrollTo().performClick()
@@ -255,9 +332,13 @@ class AppUITest {
         capture("sign-out-dialog")
         composeRule.onNodeWithText("Cancel").performClick()
 
-        waitForContentDescription("Account menu for alice")
-        composeRule.onNodeWithContentDescription("Account menu for alice").performClick()
+        composeRule.onNodeWithText("Account").performClick()
         waitForText("Manage Clusters")
+        composeRule.onNodeWithText("Signed in").assertExists()
+        composeRule.onNodeWithText("CREDENTIALS UPDATED").assertExists()
+        composeRule.onNodeWithText("2 hours ago").assertExists()
+        composeRule.onNodeWithText("in 19 hours").assertExists()
+        composeRule.onNodeWithText("default").assertExists()
         composeRule.onNodeWithText("Application settings").assertExists()
         assertTrue(composeRule.onAllNodesWithText("Sign out").fetchSemanticsNodes().size == 2)
         capture("account-sheet")
@@ -276,7 +357,7 @@ class AppUITest {
             ),
         )
 
-        waitForText("Tap to connect this device to your Cluster")
+        waitForText("Tap the icon to connect.")
         vm.setMultiCluster(true)
         waitForPrefs { it.multiCluster }
 
@@ -305,8 +386,8 @@ class AppUITest {
     fun testSessionExpired() {
         val daemon = launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
 
-        waitForText("Tunnel")
-        composeRule.onNodeWithText("Signed in").assertExists()
+        waitForText("Tap the icon to disconnect.")
+        composeRule.onNodeWithText("Sign out").assertExists()
 
         daemon.setDomain(
             getLoggedOutDomain("example.com").toBuilder()
@@ -431,8 +512,8 @@ class AppUITest {
             ),
         )
 
-        waitForText("Settings")
-        composeRule.onNodeWithText("Settings").performClick()
+        waitForContentDescription("Settings")
+        composeRule.onNodeWithContentDescription("Settings").performClick()
 
         waitForText("Preferences for this Android application, independent of any Cluster.")
         composeRule.onNodeWithText("Theme").assertExists()
@@ -472,8 +553,8 @@ class AppUITest {
     fun testDiagnostics() {
         launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
 
-        waitForText("Settings")
-        composeRule.onNodeWithText("Settings").performClick()
+        waitForContentDescription("Settings")
+        composeRule.onNodeWithContentDescription("Settings").performClick()
         waitForText("Diagnostics")
         composeRule.onNodeWithText("Diagnostics").performScrollTo().performClick()
 
@@ -536,7 +617,7 @@ class AppUITest {
         launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
 
         waitForText("alice@example.com")
-        composeRule.onNodeWithText("Secured for 1h 2m").assertExists()
+        composeRule.onNodeWithText("Tap the icon to disconnect.").assertIsDisplayed()
         capture("tablet-connected")
 
         composeRule.onNodeWithText("Services").performClick()
@@ -549,7 +630,7 @@ class AppUITest {
     fun testTabletSignInDark() {
         launch(emptyList())
 
-        waitForText("Welcome to Octelium")
+        waitForText("Sign in to Octelium")
         capture("tablet-sign-in-dark")
     }
 
@@ -572,7 +653,7 @@ class AppUITest {
     fun testTVSignIn() {
         launch(emptyList())
 
-        waitForText("Welcome to Octelium")
+        waitForText("Sign in to Octelium")
         composeRule.onNodeWithText("Continue in browser").assertIsDisplayed()
         capture("tv-sign-in")
     }
@@ -595,7 +676,7 @@ class AppUITest {
     fun testLandscapePhoneSignIn() {
         launch(emptyList())
 
-        waitForText("Welcome to Octelium")
+        waitForText("Sign in to Octelium")
         composeRule.onNodeWithText("Continue in browser").assertIsDisplayed()
         capture("landscape-sign-in")
     }

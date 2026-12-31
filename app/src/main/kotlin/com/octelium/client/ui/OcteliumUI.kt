@@ -22,6 +22,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,12 +42,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -63,11 +65,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,7 +80,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -101,6 +104,7 @@ import com.octelium.client.ui.theme.AlertTone
 import com.octelium.client.ui.theme.EmphasizedEasing
 import com.octelium.client.ui.theme.LocalWindowLayout
 import com.octelium.client.ui.theme.OcteliumTheme
+import com.octelium.client.ui.theme.PlusJakartaSans
 import com.octelium.client.ui.theme.WindowLayout
 import com.octelium.client.ui.theme.isTV
 import android.graphics.Color as AndroidColor
@@ -290,6 +294,10 @@ private fun MainScaffold(vm: MainViewModel) {
     val domain by vm.selectedDomain.collectAsStateWithLifecycle()
     val isAuthenticated = isAuthenticated(getDomainState(status, domain))
 
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route ?: Routes.CONNECTION
+    val isSettings = route == Routes.SETTINGS || route == Routes.DIAGNOSTICS
+
     var requestedSection by remember { mutableStateOf<String?>(null) }
 
     val items = listOfNotNull(
@@ -298,7 +306,7 @@ private fun MainScaffold(vm: MainViewModel) {
             if (isAuthenticated) "Connection" else "Sign in",
             if (isAuthenticated) R.drawable.ic_shield_check else R.drawable.ic_log_in,
         ),
-        if (isAuthenticated) NavItem(Routes.SERVICES, "Services", R.drawable.ic_panel_top) else null,
+        if (isAuthenticated) NavItem(Routes.SERVICES, "Services", R.drawable.ic_layout_grid) else null,
         NavItem(Routes.SETTINGS, "Settings", R.drawable.ic_settings),
     )
 
@@ -326,10 +334,17 @@ private fun MainScaffold(vm: MainViewModel) {
             Scaffold(
                 modifier = if (layout.isTV) Modifier.padding(horizontal = 24.dp, vertical = 12.dp) else Modifier,
                 containerColor = colors.app,
-                topBar = { TopBar(vm, onNavigate = navigate) },
+                topBar = {
+                    TopBar(
+                        vm = vm,
+                        route = route,
+                        onNavigate = navigate,
+                        onClose = if (isSettings) ({ navController.popBackStack() }) else null,
+                    )
+                },
                 bottomBar = {
-                    if (!layout.isWide) {
-                        BottomBar(navController, items, navigate)
+                    if (!layout.isWide && isAuthenticated && !isSettings) {
+                        BottomBar(route, items.filter { it.route != Routes.SETTINGS }, navigate)
                     }
                 },
             ) { padding ->
@@ -340,7 +355,7 @@ private fun MainScaffold(vm: MainViewModel) {
                         .consumeWindowInsets(padding),
                 ) {
                     if (layout.isWide) {
-                        SideRail(navController, items, navigate)
+                        SideRail(route, items, navigate)
                     }
 
                     NavHost(
@@ -356,7 +371,7 @@ private fun MainScaffold(vm: MainViewModel) {
                         popExitTransition = { getExitTransition(isReduced) },
                     ) {
                         composable(Routes.CONNECTION) {
-                            ConnectionScreen(vm, onNavigateToClusters = { navigate(SETTINGS_CLUSTERS) })
+                            ConnectionScreen(vm, onNavigate = navigate)
                         }
 
                         composable(Routes.SERVICES) {
@@ -387,49 +402,46 @@ private fun isNavItemSelected(current: String?, item: NavItem): Boolean =
     current == item.route || (current == Routes.DIAGNOSTICS && item.route == Routes.SETTINGS)
 
 @Composable
-private fun BottomBar(navController: NavHostController, items: List<NavItem>, navigate: (String) -> Unit) {
+private fun BottomBar(route: String, items: List<NavItem>, navigate: (String) -> Unit) {
     val colors = OcteliumTheme.colors
-    val entry by navController.currentBackStackEntryAsState()
-    val current = entry?.destination?.route
 
-    Column {
+    Column(modifier = Modifier.navigationBarsPadding().padding(horizontal = 25.dp)) {
         HorizontalDivider(color = colors.line)
 
-        NavigationBar(containerColor = colors.app, tonalElevation = 0.dp) {
+        Row(modifier = Modifier.fillMaxWidth().selectableGroup()) {
             for (itm in items) {
-                val isSelected = isNavItemSelected(current, itm)
-
-                NavigationBarItem(
-                    selected = isSelected,
-                    onClick = { navigate(itm.route) },
-                    icon = {
-                        Icon(painter = painterResource(itm.icon), contentDescription = null, modifier = Modifier.size(21.dp))
-                    },
-                    label = {
-                        Text(
-                            text = itm.title,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = colors.inverseFg,
-                        selectedTextColor = colors.strong,
-                        indicatorColor = colors.inverse,
-                        unselectedIconColor = colors.muted,
-                        unselectedTextColor = colors.muted,
-                    ),
-                )
+                val isSelected = route == itm.route
+                val color = if (isSelected) colors.strong else colors.muted
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .selectable(selected = isSelected, role = Role.Tab, onClick = { navigate(itm.route) })
+                        .padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(
+                        painter = painterResource(itm.icon),
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = itm.title,
+                        color = color,
+                        fontFamily = PlusJakartaSans,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SideRail(navController: NavHostController, items: List<NavItem>, navigate: (String) -> Unit) {
+private fun SideRail(route: String, items: List<NavItem>, navigate: (String) -> Unit) {
     val colors = OcteliumTheme.colors
-    val entry by navController.currentBackStackEntryAsState()
-    val current = entry?.destination?.route
 
     Row {
         NavigationRail(
@@ -441,7 +453,7 @@ private fun SideRail(navController: NavHostController, items: List<NavItem>, nav
                 .padding(top = 12.dp),
         ) {
             for (itm in items) {
-                val isSelected = isNavItemSelected(current, itm)
+                val isSelected = isNavItemSelected(route, itm)
 
                 NavigationRailItem(
                     selected = isSelected,
@@ -473,49 +485,60 @@ private fun SideRail(navController: NavHostController, items: List<NavItem>, nav
 }
 
 @Composable
-private fun TopBar(vm: MainViewModel, onNavigate: (String) -> Unit) {
+private fun TopBar(vm: MainViewModel, route: String, onNavigate: (String) -> Unit, onClose: (() -> Unit)?) {
     val colors = OcteliumTheme.colors
     val layout = OcteliumTheme.layout
     val status by vm.status.collectAsStateWithLifecycle()
     val selected by vm.selectedDomain.collectAsStateWithLifecycle()
     val current = getDomainState(status, selected)
 
-    var isAccountOpen by remember { mutableStateOf(false) }
+    var isAccountOpen by remember(selected, isAuthenticated(current)) { mutableStateOf(false) }
     var signOutDomain by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.background(colors.app).statusBarsPadding()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .padding(start = if (layout.isWide) 24.dp else 16.dp, end = if (layout.isWide) 20.dp else 12.dp),
+                .height(if (layout.isShort) 52.dp else 68.dp)
+                .padding(start = 25.dp, end = 19.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Image(
                 painter = painterResource(R.drawable.logo_wordmark),
                 contentDescription = "Octelium",
-                colorFilter = ColorFilter.tint(colors.strong),
-                modifier = Modifier.width(108.dp),
+                colorFilter = ColorFilter.tint(if (colors.isDark) Color.White else Color.Black),
+                modifier = Modifier.width(117.dp),
             )
 
             Spacer(modifier = Modifier.weight(1f))
 
-            if (selected != null) {
+            if (selected != null && (layout.isWide || (route != Routes.CONNECTION && layout.width >= 380.dp))) {
                 StatusPill(state = current, onClick = { onNavigate(Routes.CONNECTION) })
             }
 
             val domain = selected
-            if (domain != null && isAuthenticated(current)) {
+            if (!layout.isWide) {
+                IconButton(onClick = onClose ?: { onNavigate(Routes.SETTINGS) }) {
+                    Icon(
+                        painter = painterResource(if (onClose != null) R.drawable.ic_x else R.drawable.ic_settings),
+                        contentDescription = if (onClose != null) "Close" else "Settings",
+                        tint = colors.strong,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(colors.surface, CircleShape)
+                            .border(1.dp, colors.line, CircleShape)
+                            .padding(10.dp),
+                    )
+                }
+            } else if (domain != null && isAuthenticated(current)) {
                 AccountButton(vm, domain, onClick = { isAccountOpen = true })
             }
         }
-
-        HorizontalDivider(color = colors.line)
     }
 
     val domain = selected
-    if (isAccountOpen && domain != null) {
+    if (isAccountOpen && domain != null && isAuthenticated(current)) {
         AccountSheet(
             vm = vm,
             domain = domain,

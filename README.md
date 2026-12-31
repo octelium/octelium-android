@@ -246,6 +246,6 @@ tag triggers `release.yaml`.
 
 Apache License 2.0. See [LICENSE](LICENSE).
 
-The bundled Ubuntu font is licensed under the Ubuntu Font Licence 1.0 and the icons are derived
-from Lucide under the ISC license. See `app/src/main/assets/licenses`. liboctelium embeds
+Ubuntu is licensed under the Ubuntu Font Licence 1.0, Plus Jakarta Sans under the SIL Open Font
+License 1.1 and the Lucide icons under the ISC license. See `app/src/main/assets/licenses`. liboctelium embeds
 [GotaTun](https://github.com/mullvad/gotatun), which is licensed under MPL-2.0.

@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -40,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.octelium.client.ui.theme.AlertTone
 import com.octelium.client.ui.theme.OcteliumTheme
-import com.octelium.client.ui.theme.Ubuntu
 
 enum class ButtonVariant {
     FILLED,
@@ -78,6 +78,7 @@ fun OctButton(
     isLoading: Boolean = false,
     enabled: Boolean = true,
     fullWidth: Boolean = false,
+    shape: Shape = ButtonShape,
 ) {
     val colors = OcteliumTheme.colors
     val danger = AlertTone.RED.getColors(colors.isDark)
@@ -139,12 +140,12 @@ fun OctButton(
                 scaleY = scale.value
             }
             .height(size.height)
-            .clip(ButtonShape)
+            .clip(shape)
             .background(backgroundColor)
-            .border(1.dp, borderColor, ButtonShape)
+            .border(1.dp, borderColor, shape)
             .clickable(
                 interactionSource = interaction,
-                indication = rememberFocusRing(ButtonShape),
+                indication = rememberFocusRing(shape),
                 enabled = isEnabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -169,7 +170,6 @@ fun OctButton(
             Text(
                 text = text,
                 color = contentColor,
-                fontFamily = Ubuntu,
                 fontWeight = FontWeight.Bold,
                 fontSize = size.fontSize,
                 maxLines = 1,
@@ -287,7 +287,7 @@ fun TextLinkButton(
             )
         }
 
-        Text(text = text, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, fontFamily = Ubuntu)
+        Text(text = text, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 
         if (trailingIcon != null) {
             Icon(
