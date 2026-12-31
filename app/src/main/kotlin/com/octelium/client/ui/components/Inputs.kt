@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -241,6 +242,8 @@ fun SearchField(
     modifier: Modifier = Modifier,
     placeholder: String = "Search…",
 ) {
+    val focus = LocalFocusManager.current
+
     OctTextField(
         value = value,
         onValueChange = onValueChange,
@@ -248,6 +251,8 @@ fun SearchField(
         placeholder = placeholder,
         leadingIcon = R.drawable.ic_search,
         imeAction = ImeAction.Search,
+        onImeAction = { focus.clearFocus() },
+        isLarge = true,
         trailing = if (value.isNotEmpty()) {
             {
                 OctIconButton(
@@ -481,18 +486,20 @@ fun FilterChip(
     value: String? = null,
     @DrawableRes icon: Int? = null,
     onClear: (() -> Unit)? = null,
+    isWide: Boolean = false,
 ) {
     val colors = OcteliumTheme.colors
     val isActive = value != null
-    val shape = CircleShape
+    val shape = if (isWide) RoundedCornerShape(14.dp) else CircleShape
+    val height = if (isWide) 54.dp else 36.dp
 
     val background by animateColorAsState(if (isActive) colors.inverse else colors.surface, tween(180), label = "background")
     val content by animateColorAsState(if (isActive) colors.inverseFg else colors.body, tween(180), label = "content")
-    val border by animateColorAsState(if (isActive) colors.inverse else colors.lineStrong, tween(180), label = "border")
+    val border by animateColorAsState(if (isActive) colors.inverse else if (isWide) colors.lineStrong else colors.line, tween(180), label = "border")
 
     Row(
         modifier = modifier
-            .height(36.dp)
+            .heightIn(min = height)
             .clip(shape)
             .background(background)
             .border(1.dp, border, shape),
@@ -500,7 +507,7 @@ fun FilterChip(
     ) {
         Row(
             modifier = Modifier
-                .height(36.dp)
+                .heightIn(min = height)
                 .clip(shape)
                 .clickable(
                     interactionSource = null,
@@ -508,16 +515,19 @@ fun FilterChip(
                     role = Role.DropdownList,
                     onClick = onClick,
                 )
-                .padding(start = 12.dp, end = if (isActive && onClear != null) 4.dp else 10.dp),
+                .padding(
+                    start = if (isWide) 18.dp else 12.dp,
+                    end = if (isActive && onClear != null) 0.dp else if (isWide) 18.dp else 12.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isWide) 12.dp else 8.dp),
         ) {
             if (icon != null) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
                     tint = content,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(if (isWide) 18.dp else 16.dp),
                 )
             }
 
@@ -526,7 +536,7 @@ fun FilterChip(
                 modifier = Modifier.widthIn(max = 180.dp),
                 color = content,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
+                fontSize = if (isWide) 14.sp else 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -536,7 +546,7 @@ fun FilterChip(
                     painter = painterResource(R.drawable.ic_chevron_down),
                     contentDescription = null,
                     tint = content.copy(alpha = 0.7f),
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(if (isWide) 18.dp else 16.dp),
                 )
             }
         }
@@ -544,8 +554,7 @@ fun FilterChip(
         if (isActive && onClear != null) {
             Box(
                 modifier = Modifier
-                    .padding(end = 4.dp)
-                    .size(28.dp)
+                    .size(width = 48.dp, height = height)
                     .clip(CircleShape)
                     .clickable(
                         interactionSource = null,
@@ -560,7 +569,7 @@ fun FilterChip(
                     painter = painterResource(R.drawable.ic_x),
                     contentDescription = null,
                     tint = content.copy(alpha = 0.8f),
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

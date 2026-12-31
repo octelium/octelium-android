@@ -186,6 +186,7 @@ val TEST_SERVICES: List<Userv1.Service> = listOf(
     Triple("ssh.infra", Userv1.Service.Spec.Type.SSH, false),
     Triple("postgres.production", Userv1.Service.Spec.Type.POSTGRES, false),
     Triple("k8s.infra", Userv1.Service.Spec.Type.KUBERNETES, false),
+    Triple("events.default", Userv1.Service.Spec.Type.GRPC, false),
 ).mapIndexed { idx, (name, type, isPublic) ->
     Userv1.Service.newBuilder()
         .setMetadata(
@@ -210,7 +211,8 @@ class FakeUserService : MainServiceGrpcKt.MainServiceCoroutineImplBase() {
         Userv1.ServiceList.newBuilder()
             .addAllItems(
                 TEST_SERVICES.filter {
-                    request.namespace.isEmpty() || it.status.namespace == request.namespace
+                    (request.namespace.isEmpty() || it.status.namespace == request.namespace) &&
+                        (request.type == Userv1.Service.Spec.Type.UNSET || it.spec.type == request.type)
                 },
             )
             .setListResponseMeta(Metav1.ListResponseMeta.newBuilder().setHasMore(false))

@@ -1,6 +1,7 @@
 package com.octelium.client.ui
 
 import android.app.Application
+import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
@@ -49,6 +50,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -418,24 +420,83 @@ class AppUITest {
         waitForText("Services")
         composeRule.onNodeWithText("Services").performClick()
 
-        waitForText("The Services you are authorized to access at example.com")
         waitForText("portal")
-        composeRule.onNodeWithText("Company Portal").assertExists()
-        composeRule.onNodeWithText("Web App").assertExists()
-        composeRule.onNodeWithText("Open").assertExists()
-        composeRule.onNodeWithText("5").assertExists()
-        assertTrue(composeRule.onAllNodesWithText("Not connected").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText("Connected").assertIsDisplayed()
+        composeRule.onNodeWithText("example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("Web App  ·  default  ·  8080").assertExists()
+        composeRule.onNodeWithText("Public").assertExists()
+        composeRule.onNodeWithText("Open").assertIsDisplayed()
+        composeRule.onNodeWithText("6").assertExists()
+        composeRule.onNodeWithText("events").assertIsDisplayed()
+        composeRule.onNodeWithText("Company Portal").assertDoesNotExist()
         capture("services")
 
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("PostgreSQL"))
-        composeRule.onNodeWithText("postgres-production").assertExists()
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Company Portal"))
-
-        composeRule.onNodeWithText("Company Portal", useUnmergedTree = true).performClick()
-        waitForText("PRIVATE HOSTNAME")
-        composeRule.onNodeWithText("portal.local.example.com").assertExists()
+        composeRule.onNodeWithText("portal").performClick()
+        waitForText("Private hostname")
+        composeRule.onNodeWithText("Company Portal").assertExists()
+        composeRule.onNodeWithText("portal.local.example.com").assertIsDisplayed()
         composeRule.onNodeWithText("https://portal.example.com").assertExists()
+        composeRule.onNodeWithText("TLS").assertExists()
+        composeRule.onNodeWithText("fdee:1::10").assertExists()
+        composeRule.onNodeWithText("portal.default").assertExists()
         capture("services-details")
+
+        composeRule.onNodeWithContentDescription("Copy Private hostname").performClick()
+        waitForText("Copied")
+        composeRule.runOnIdle {
+            val clipboard = composeRule.activity.getSystemService(ClipboardManager::class.java)
+            assertEquals("portal.local.example.com", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        }
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.onNodeWithText("Private hostname").assertDoesNotExist()
+        composeRule.onNodeWithText("portal").assertIsDisplayed()
+    }
+
+    @Test
+    fun testOpenPublicService() {
+        launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
+
+        waitForText("Services")
+        composeRule.onNodeWithText("Services").performClick()
+        waitForText("Open")
+        composeRule.onNodeWithText("Open").performClick()
+        composeRule.runOnIdle {
+            assertEquals("https://portal.example.com", shadowOf(composeRule.activity).nextStartedActivity.dataString)
+        }
+        composeRule.onNodeWithText("Private hostname").assertDoesNotExist()
+    }
+
+    @Test
+    fun testServiceDetailsFilter() {
+        launch(listOf(getAuthenticatedDomain("example.com", ConnectionStatus.State.CONNECTED)))
+
+        waitForText("Services")
+        composeRule.onNodeWithText("Services").performClick()
+        waitForText("api-production")
+        composeRule.onNodeWithText("api-production").performClick()
+        waitForText("The main HTTP API")
+        composeRule.onNodeWithText("production").performClick()
+        waitForText("2")
+        composeRule.onNodeWithText("Private hostname").assertDoesNotExist()
+        composeRule.onNodeWithText("api-production").assertIsDisplayed()
+        composeRule.onNodeWithText("postgres-production").assertIsDisplayed()
+        composeRule.onNodeWithText("portal").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-xhdpi")
+    fun testServicesLargeText() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        launch(listOf(getAuthenticatedDomain("example.com")))
+        waitForText("Services")
+        composeRule.onNodeWithText("Services").performClick()
+        waitForText("portal")
+        composeRule.onNodeWithText("Open").assertIsDisplayed()
+        capture("services-large-text")
+        composeRule.onNodeWithText("portal").performClick()
+        waitForText("Private hostname")
+        composeRule.onNodeWithText("portal.default").performScrollTo().assertIsDisplayed()
+        capture("services-large-text-details")
     }
 
     @Test
@@ -444,30 +505,40 @@ class AppUITest {
 
         waitForText("Services")
         composeRule.onNodeWithText("Services").performClick()
-
         waitForText("portal")
-        composeRule.onNodeWithText("Not connected").assertExists()
-        composeRule.onNodeWithText("Connect").assertExists()
+        composeRule.onNodeWithText("Disconnected").assertIsDisplayed()
+        composeRule.onNodeWithText("Connect").assertIsDisplayed()
+        capture("services-disconnected")
 
         composeRule.onNodeWithText("Namespace").performClick()
-        waitForText("Filter by namespace")
+        waitForText("All namespaces")
+        capture("services-namespace")
         composeRule.onNode(hasText("infra") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             .performClick()
-
-        waitForText("ssh-infra")
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText("portal").fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNodeWithText("k8s-infra").assertExists()
-        composeRule.onNodeWithText("Clear").assertExists()
+        composeRule.onNodeWithText("ssh-infra").assertIsDisplayed()
+        composeRule.onNodeWithText("k8s-infra").assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertExists()
         capture("services-filtered")
 
+        composeRule.onNodeWithText("Type").performClick()
+        waitForText("All types")
+        capture("services-type-sheet")
+        composeRule.onNode(hasText("SSH") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .performClick()
+        waitForText("1")
+        composeRule.onNodeWithText("k8s-infra").assertDoesNotExist()
+        composeRule.onNodeWithText("ssh-infra").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear").assertExists()
         composeRule.onNodeWithContentDescription("Remove the Namespace filter").performClick()
+        composeRule.onNodeWithContentDescription("Remove the Type filter").performClick()
         waitForText("portal")
 
-        composeRule.onNodeWithText("Type").performClick()
-        waitForText("Filter by type")
-        capture("services-type-sheet")
+        composeRule.onNodeWithText("Connect").performClick()
+        waitForText("Agree and connect")
+        composeRule.onNodeWithText("Cancel").performClick()
     }
 
     @Test
@@ -478,7 +549,7 @@ class AppUITest {
         composeRule.onNodeWithText("Services").performClick()
         waitForText("portal")
 
-        composeRule.onNode(hasText("Search by name, Namespace, type or port")).performTextInput("production")
+        composeRule.onNode(hasText("Search services")).performTextInput("production")
         waitForText("api-production")
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText("portal").fetchSemanticsNodes().isEmpty()
@@ -486,7 +557,7 @@ class AppUITest {
         composeRule.onNodeWithText("2").assertExists()
 
         composeRule.onNodeWithContentDescription("Clear search").performClick()
-        composeRule.onNode(hasText("Search by name, Namespace, type or port")).performTextInput("nothing")
+        composeRule.onNode(hasText("Search services")).performTextInput("nothing")
         waitForText("No matching Services")
         composeRule.onNodeWithText("Clear filters").performClick()
         waitForText("portal")
@@ -499,8 +570,11 @@ class AppUITest {
 
         waitForText("Services")
         composeRule.onNodeWithText("Services").performClick()
-        waitForText("Company Portal")
+        waitForText("portal")
         capture("services-dark")
+        composeRule.onNodeWithText("postgres-production").performClick()
+        waitForText("Private hostname")
+        capture("services-details-dark")
     }
 
     @Test
@@ -621,8 +695,16 @@ class AppUITest {
         capture("tablet-connected")
 
         composeRule.onNodeWithText("Services").performClick()
-        waitForText("Company Portal")
+        waitForText("portal")
+        composeRule.onNodeWithText("postgres-production").performClick()
+        waitForText("postgres-production.local.example.com")
+        composeRule.onNodeWithText("portal").assertIsDisplayed()
         capture("tablet-services")
+        composeRule.onNodeWithText("portal").performClick()
+        waitForText("Company Portal")
+        composeRule.onNodeWithText("postgres-production.local.example.com").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.onNodeWithText("Company Portal").assertDoesNotExist()
     }
 
     @Test
@@ -644,7 +726,7 @@ class AppUITest {
         capture("tv-connected")
 
         composeRule.onNodeWithText("Services").performClick()
-        waitForText("Company Portal")
+        waitForText("portal")
         capture("tv-services")
     }
 
@@ -667,8 +749,14 @@ class AppUITest {
         capture("small-connected")
 
         composeRule.onNodeWithText("Services").performClick()
-        waitForText("Company Portal")
+        waitForText("portal")
         capture("small-services")
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("events"))
+        composeRule.onNodeWithText("Search services").assertIsDisplayed()
+        composeRule.onNodeWithText("events").performClick()
+        waitForText("events.local.example.com")
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.onNodeWithText("events").assertIsDisplayed()
     }
 
     @Test

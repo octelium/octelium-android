@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -230,18 +231,28 @@ fun PageHeader(
 fun CountBadge(count: String, modifier: Modifier = Modifier) {
     val colors = OcteliumTheme.colors
 
-    Text(
-        text = count,
+    Box(
         modifier = modifier
-            .clip(CircleShape)
-            .background(colors.surface)
-            .border(1.dp, colors.line, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        color = colors.muted,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-    )
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (colors.isDark) colors.surface3 else colors.line)
+            .sizeIn(minWidth = 28.dp, minHeight = 24.dp)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = count,
+            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+            label = "count",
+        ) {
+            Text(
+                text = it,
+                color = if (colors.isDark) colors.body else colors.focus,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
 }
 
 @Composable
@@ -353,23 +364,21 @@ fun Label(
 fun MetaLabel(
     text: String,
     modifier: Modifier = Modifier,
-    label: String? = null,
     @DrawableRes icon: Int? = null,
-    iconTint: Color? = null,
+    tint: Color? = null,
     onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = OcteliumTheme.colors
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(9.dp)
     val interaction = remember { MutableInteractionSource() }
     val focusRing = rememberFocusRing(shape)
 
     Row(
         modifier = modifier
-            .heightIn(min = 24.dp)
+            .heightIn(min = 30.dp)
             .clip(shape)
-            .background(colors.surface2)
-            .border(1.dp, colors.line, shape)
+            .background(tint?.copy(alpha = 0.1f) ?: colors.surface3)
             .then(
                 if (onClick != null) {
                     Modifier.indication(interaction, focusRing).clickable(
@@ -383,33 +392,23 @@ fun MetaLabel(
                     Modifier
                 },
             )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (icon != null) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                tint = iconTint ?: colors.muted,
+                tint = tint ?: colors.muted,
                 modifier = Modifier.size(12.dp),
-            )
-        }
-
-        if (label != null) {
-            Text(text = label, color = colors.muted, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(12.dp)
-                    .background(colors.line),
             )
         }
 
         Text(
             text = text,
-            color = colors.body,
-            fontWeight = FontWeight.Medium,
+            color = tint ?: colors.body,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             maxLines = 1,
@@ -942,24 +941,17 @@ fun SkeletonBox(modifier: Modifier = Modifier, shape: RoundedCornerShape = Round
 fun ResourceListSkeleton(count: Int = 5) {
     val colors = OcteliumTheme.colors
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().card(colors.isDark, colors.surface, colors.line)) {
         repeat(count) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .card(colors.isDark, colors.surface, colors.line)
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().height(79.dp).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(13.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                SkeletonBox(modifier = Modifier.size(40.dp), shape = TileShape)
+                SkeletonBox(modifier = Modifier.size(42.dp), shape = TileShape)
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkeletonBox(modifier = Modifier.fillMaxWidth(0.45f).height(14.dp))
                     SkeletonBox(modifier = Modifier.fillMaxWidth(0.7f).height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SkeletonBox(modifier = Modifier.width(84.dp).height(22.dp))
-                        SkeletonBox(modifier = Modifier.width(72.dp).height(22.dp))
-                        SkeletonBox(modifier = Modifier.width(48.dp).height(22.dp))
-                    }
                 }
             }
         }

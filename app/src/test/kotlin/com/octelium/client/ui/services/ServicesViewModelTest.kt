@@ -249,6 +249,34 @@ class ServicesViewModelTest {
     }
 
     @Test
+    fun testFailedFilterAndRefresh() = runTest(dispatcher) {
+        val vm = ServicesViewModel(cluster, "example.com")
+        advanceUntilIdle()
+        val items = vm.state.value.items
+
+        isFailing = true
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals("unreachable", vm.state.value.error)
+        assertEquals(items, vm.state.value.items)
+
+        vm.setNamespace("staging")
+        assertTrue(vm.state.value.isLoading)
+        assertEquals(items, vm.state.value.items)
+        advanceUntilIdle()
+        assertEquals("unreachable", vm.state.value.error)
+        assertTrue(vm.state.value.items.isEmpty())
+        assertFalse(vm.state.value.hasMore)
+        assertFalse(vm.state.value.isLoading)
+
+        isFailing = false
+        vm.refresh()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.items.isNotEmpty())
+        assertTrue(vm.state.value.items.all { it.status.namespace == "staging" })
+    }
+
+    @Test
     fun testErrors() = runTest(dispatcher) {
         isFailing = true
 

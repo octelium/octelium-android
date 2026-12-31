@@ -513,7 +513,7 @@ private fun TopBar(vm: MainViewModel, route: String, onNavigate: (String) -> Uni
 
             Spacer(modifier = Modifier.weight(1f))
 
-            if (selected != null && (layout.isWide || (route != Routes.CONNECTION && layout.width >= 380.dp))) {
+            if (route != Routes.SERVICES && selected != null && (layout.isWide || (route != Routes.CONNECTION && layout.width >= 380.dp))) {
                 StatusPill(state = current, onClick = { onNavigate(Routes.CONNECTION) })
             }
 

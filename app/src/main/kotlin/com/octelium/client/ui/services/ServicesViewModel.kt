@@ -24,7 +24,10 @@ data class ServicesFilter(
     val search: String = "",
     val namespace: String? = null,
     val typeKey: String? = null,
-)
+) {
+    val activeCount: Int
+        get() = listOf(search, namespace, typeKey).count { !it.isNullOrBlank() }
+}
 
 data class ServicesState(
     val items: List<Userv1.Service> = emptyList(),
@@ -137,12 +140,9 @@ class ServicesViewModel(
             }
         }
 
+        val isRefreshing = isRefresh && !_state.value.isLoading
         _state.update {
-            if (isRefresh) {
-                it.copy(isRefreshing = true, error = null)
-            } else {
-                it.copy(isLoading = true, error = null)
-            }
+            it.copy(isLoading = !isRefreshing, isRefreshing = isRefreshing, isLoadingMore = false, error = null)
         }
 
         job = viewModelScope.launch {
@@ -173,7 +173,11 @@ class ServicesViewModel(
                 throw err
             } catch (err: Exception) {
                 _state.update {
-                    it.copy(isLoading = false, isRefreshing = false, error = getErrorMessage(err))
+                    if (isRefreshing) {
+                        it.copy(isRefreshing = false, error = getErrorMessage(err))
+                    } else {
+                        ServicesState(isLoading = false, error = getErrorMessage(err))
+                    }
                 }
             }
         }
