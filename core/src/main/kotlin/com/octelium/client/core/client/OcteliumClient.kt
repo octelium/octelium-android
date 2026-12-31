@@ -157,8 +157,8 @@ class OcteliumClient(
         ret
     }
 
-    override suspend fun getAPICredential(domain: String): Daemonv1.GetAPICredentialResponse = call {
-        findDomain(domain).getAPICredential()
+    override suspend fun getAPICredential(domain: String, rejectedToken: String?): Daemonv1.GetAPICredentialResponse = call {
+        findDomain(domain).getAPICredential(rejectedToken)
     }
 
     override suspend fun updateDomainSettings(

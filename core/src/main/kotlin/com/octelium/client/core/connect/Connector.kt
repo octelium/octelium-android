@@ -74,7 +74,7 @@ class Connector(
     private val domain: String,
     private val opts: ConnectOptions,
     private val channels: () -> ManagedChannel,
-    private val credentials: suspend () -> String,
+    private val credentials: suspend (String?) -> String,
     private val tunnels: TunnelFactory,
     private val host: TunnelHost,
     private val network: NetworkWatcher,
@@ -109,9 +109,20 @@ class Connector(
         var opts = this.opts
         var isConnected = false
         var attempt = 0
+        var rejectedToken: String? = null
 
         while (true) {
-            val ret = tryConnect(opts, tunnel, handler, isConnected)
+            var token: String? = null
+            val ret = try {
+                token = credentials(rejectedToken)
+                coroutineScope {
+                    tryConnect(this, token, opts, tunnel, handler, isConnected).also { coroutineContext.cancelChildren() }
+                }
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                TryConnectResult(err, needsReconnect(err))
+            }
 
             if (opts.hasL3ModeFallback && ret.err?.let { getStatusCode(it) } == Status.Code.INVALID_ARGUMENT) {
                 logger.debug("Falling back to IPv4 for the domain $domain")
@@ -127,8 +138,19 @@ class Connector(
             if (ret.isConnected) {
                 isConnected = true
                 attempt = 0
+                rejectedToken = null
             }
 
+            if (token != null && rejectedToken == null && ret.err != null &&
+                Status.fromThrowable(ret.err).code == Status.Code.UNAUTHENTICATED
+            ) {
+                logger.debug("Renewing the access token rejected by the Cluster of the domain $domain")
+                rejectedToken = token
+                onEvent(if (isConnected) ConnectEvent.Reconnecting() else ConnectEvent.Connecting())
+                continue
+            }
+
+            rejectedToken = null
             onEvent(if (isConnected) ConnectEvent.Reconnecting(ret.err) else ConnectEvent.Connecting(ret.err))
 
             ret.err?.let {
@@ -141,31 +163,6 @@ class Connector(
     }
 
     private suspend fun tryConnect(
-        opts: ConnectOptions,
-        tunnel: Tunnel,
-        handler: Handler,
-        wasConnected: Boolean,
-    ): TryConnectResult {
-        val token = try {
-            credentials()
-        } catch (err: CancellationException) {
-            throw err
-        } catch (err: Exception) {
-            return TryConnectResult(err, needsReconnect(err))
-        }
-
-        return try {
-            coroutineScope {
-                doTryConnect(this, token, opts, tunnel, handler, wasConnected).also { coroutineContext.cancelChildren() }
-            }
-        } catch (err: CancellationException) {
-            throw err
-        } catch (err: Exception) {
-            TryConnectResult(err, needsReconnect(err))
-        }
-    }
-
-    private suspend fun doTryConnect(
         scope: CoroutineScope,
         token: String,
         opts: ConnectOptions,
@@ -332,7 +329,7 @@ class Connector(
     )
 
     private suspend fun getAccessTokenResponse(): TunnelResponse = try {
-        TunnelResponse.GetAccessToken(credentials())
+        TunnelResponse.GetAccessToken(credentials(null))
     } catch (err: CancellationException) {
         throw err
     } catch (err: Exception) {

@@ -114,7 +114,8 @@ class ClusterClientTest {
         var count = 0
         validTokens.add("token-1")
 
-        val c = getClient {
+        val c = getClient { _, rejectedToken ->
+            assertEquals(if (count == 1) "token-1" else null, rejectedToken)
             count++
             Daemonv1.GetAPICredentialResponse.newBuilder().setAccessToken("token-$count").build()
         }
@@ -155,7 +156,7 @@ class ClusterClientTest {
     fun testUnauthenticated() = runTest {
         run {
             var count = 0
-            val c = getClient {
+            val c = getClient { _, _ ->
                 count++
                 Daemonv1.GetAPICredentialResponse.newBuilder().setAccessToken("invalid").build()
             }
@@ -171,7 +172,7 @@ class ClusterClientTest {
         }
 
         run {
-            val c = getClient { Daemonv1.GetAPICredentialResponse.getDefaultInstance() }
+            val c = getClient { _, _ -> Daemonv1.GetAPICredentialResponse.getDefaultInstance() }
 
             try {
                 c.getStatus("example.com")
@@ -184,7 +185,7 @@ class ClusterClientTest {
         }
 
         run {
-            val c = getClient { throw Status.UNAUTHENTICATED.withDescription("logged out").asException() }
+            val c = getClient { _, _ -> throw Status.UNAUTHENTICATED.withDescription("logged out").asException() }
 
             try {
                 c.getStatus("example.com")
@@ -199,7 +200,7 @@ class ClusterClientTest {
     @Test
     fun testListAll() = runTest {
         validTokens.add("token")
-        val c = getClient { Daemonv1.GetAPICredentialResponse.newBuilder().setAccessToken("token").build() }
+        val c = getClient { _, _ -> Daemonv1.GetAPICredentialResponse.newBuilder().setAccessToken("token").build() }
 
         run {
             val ret = c.listAllServices("example.com", namespace = "default")

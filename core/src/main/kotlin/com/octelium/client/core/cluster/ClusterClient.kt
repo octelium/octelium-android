@@ -26,7 +26,7 @@ private val authMetadataKey: Metadata.Key<String> =
 fun getClusterAPIHost(domain: String): String = "octelium-api.$domain"
 
 fun interface CredentialSource {
-    suspend fun getCredential(domain: String): Daemonv1.GetAPICredentialResponse
+    suspend fun getCredential(domain: String, rejectedToken: String?): Daemonv1.GetAPICredentialResponse
 }
 
 fun interface ChannelFactory {
@@ -138,37 +138,33 @@ class ClusterClient(
         domain: String,
         fn: suspend (MainServiceGrpcKt.MainServiceCoroutineStub, Metadata) -> T,
     ): T {
-        val channel = channelMap.computeIfAbsent(domain) { channels.create(it) }
-
-        val getStub = {
-            MainServiceGrpcKt.MainServiceCoroutineStub(channel)
+        suspend fun doCall(token: String): T {
+            val channel = channelMap.computeIfAbsent(domain) { channels.create(it) }
+            val stub = MainServiceGrpcKt.MainServiceCoroutineStub(channel)
                 .withDeadlineAfter(callTimeout.toMillis(), TimeUnit.MILLISECONDS)
+            val headers = Metadata()
+            headers.put(authMetadataKey, token)
+            return fn(stub, headers)
         }
 
+        val token = getAccessToken(domain, null)
         try {
-            return fn(getStub(), getHeaders(domain, false))
+            return doCall(token)
         } catch (err: StatusException) {
             if (err.status.code != Status.Code.UNAUTHENTICATED) {
                 throw err
             }
         }
 
-        return fn(getStub(), getHeaders(domain, true))
+        return doCall(getAccessToken(domain, token))
     }
 
-    private suspend fun getHeaders(domain: String, renew: Boolean): Metadata {
-        val ret = Metadata()
-        ret.put(authMetadataKey, getAccessToken(domain, renew))
-        return ret
-    }
-
-    private suspend fun getAccessToken(domain: String, renew: Boolean): String {
+    private suspend fun getAccessToken(domain: String, rejectedToken: String?): String {
         credentialMutex.withLock {
-            if (!renew) {
-                cache.get(domain)?.let { return it }
-            }
+            cache.get(domain)?.takeIf { it != rejectedToken }?.let { return it }
 
-            val resp = credentials.getCredential(domain)
+            cache.remove(domain)
+            val resp = credentials.getCredential(domain, rejectedToken)
             if (resp.accessToken.isEmpty()) {
                 throw Status.UNAUTHENTICATED
                     .withDescription("You are not authenticated to the domain $domain")

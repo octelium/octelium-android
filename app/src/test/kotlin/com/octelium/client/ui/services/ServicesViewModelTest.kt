@@ -88,7 +88,7 @@ class ServicesViewModelTest {
         .build()
 
     private val cluster = ClusterClient(
-        credentials = { Daemonv1.GetAPICredentialResponse.newBuilder().setAccessToken("token").build() },
+        credentials = { _, _ -> Daemonv1.GetAPICredentialResponse.newBuilder().setAccessToken("token").build() },
         channels = { InProcessChannelBuilder.forName(serverName).directExecutor().build() },
     )
 

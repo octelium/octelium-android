@@ -23,7 +23,7 @@ interface LocalClient {
 
     suspend fun cancelOperation(id: String): Daemonv1.Operation
 
-    suspend fun getAPICredential(domain: String): Daemonv1.GetAPICredentialResponse
+    suspend fun getAPICredential(domain: String, rejectedToken: String? = null): Daemonv1.GetAPICredentialResponse
 
     suspend fun updateDomainSettings(domain: String, settings: Daemonv1.DomainSettings): Daemonv1.DomainSettings
 

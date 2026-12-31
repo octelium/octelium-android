@@ -53,7 +53,7 @@ private val authMetadataKey: Metadata.Key<String> =
 internal class DomainController(private val c: OcteliumClient, val domain: String) {
     private var authState = AuthenticationStatus.State.LOGGED_OUT
     private var authenticatedAt: Timestamp? = null
-    private var authExpiresAt: Timestamp? = null
+    private var authExpiresAt: Instant? = null
     private var appAuth: AppAuthenticator? = null
 
     private var connState = ConnectionStatus.State.DISCONNECTED
@@ -71,6 +71,7 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
     private var connGen = 0L
     private var connJob: Job? = null
     private var refreshJob: Job? = null
+    private var expiryJob: Job? = null
 
     private val credMutex = Mutex()
 
@@ -79,7 +80,7 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
 
         val state = if (isValid) AuthenticationStatus.State.AUTHENTICATED else AuthenticationStatus.State.LOGGED_OUT
         val at = if (isValid) itm?.sessionTokenSetAt else null
-        val expiresAt = if (isValid) getRefreshTokenExpiresAt(itm)?.let { toTimestamp(it) } else null
+        val expiresAt = if (isValid) getRefreshTokenExpiresAt(itm) else null
 
         if (authState == state && authenticatedAt == at && authExpiresAt == expiresAt) {
             return false
@@ -88,8 +89,38 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
         authState = state
         authenticatedAt = at
         authExpiresAt = expiresAt
+        expiryJob?.cancel()
+        expiryJob = expiresAt?.let { c.scope.launch { waitForExpiry(it) } }
 
         return true
+    }
+
+    private suspend fun waitForExpiry(expiresAt: Instant) {
+        while (true) {
+            val wait = Duration.between(Instant.now(), expiresAt)
+            if (wait.isNegative || wait.isZero) {
+                break
+            }
+            delay(wait.toMillis().coerceAtLeast(1))
+        }
+
+        credMutex.withLock { reconcileAuthentication() }
+    }
+
+    private fun reconcileAuthentication() {
+        c.updateIf {
+            if (!canReconcile() || !reloadAuthentication()) {
+                return@updateIf false
+            }
+
+            if (authState == AuthenticationStatus.State.LOGGED_OUT) {
+                lastErr = getError(AuthenticationRequiredException(), Daemonv1.Error.Code.AUTHENTICATION_REQUIRED)
+                connJob?.cancel()
+            } else {
+                lastErr = null
+            }
+            true
+        }
     }
 
     private fun canReconcile(): Boolean {
@@ -116,10 +147,19 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
         return setAuthenticationFromState(itm)
     }
 
+    private fun getDomainError(err: Throwable, code: Daemonv1.Error.Code): Daemonv1.Error {
+        val ret = getError(err, code)
+        if (ret.code == Daemonv1.Error.Code.AUTHENTICATION_REQUIRED && authState == AuthenticationStatus.State.AUTHENTICATED) {
+            return ret.toBuilder().setCode(code).setRetryable(code == Daemonv1.Error.Code.CONNECTION_FAILED).build()
+        }
+
+        return ret
+    }
+
     fun toPB(): Daemonv1.DomainState {
         val auth = AuthenticationStatus.newBuilder().setState(authState)
         authenticatedAt?.let { auth.setAuthenticatedAt(it) }
-        authExpiresAt?.let { auth.setExpiresAt(it) }
+        authExpiresAt?.let { auth.setExpiresAt(toTimestamp(it)) }
 
         val conn = ConnectionStatus.newBuilder().setState(connState)
         connectedAt?.let { conn.setConnectedAt(it) }
@@ -301,7 +341,7 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
 
             val e = err
             if (e != null) {
-                val authErr = getError(e, Daemonv1.Error.Code.AUTHENTICATION_FAILED)
+                val authErr = getDomainError(e, Daemonv1.Error.Code.AUTHENTICATION_FAILED)
                 if (isCurrent && authErr.code != Daemonv1.Error.Code.OPERATION_CANCELED) {
                     lastErr = authErr
                 }
@@ -419,6 +459,8 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
 
         c.update {
             c.releaseTunnelLocked(domain)
+            val connErr = err?.let { getDomainError(it, Daemonv1.Error.Code.CONNECTION_FAILED) }
+                ?: lastErr?.takeIf { it.code == Daemonv1.Error.Code.AUTHENTICATION_REQUIRED }
 
             if (connGen == gen) {
                 connState = ConnectionStatus.State.DISCONNECTED
@@ -427,14 +469,14 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
                 connOpts = null
                 connJob = null
 
-                if (err != null) {
-                    lastErr = getError(err, Daemonv1.Error.Code.CONNECTION_FAILED)
+                if (connErr != null) {
+                    lastErr = connErr
                 }
             }
 
             if (!op.isDone()) {
-                if (err != null) {
-                    op.setFailed(getError(err, Daemonv1.Error.Code.CONNECTION_FAILED))
+                if (connErr != null) {
+                    op.setFailed(connErr)
                 } else {
                     op.setCanceled("The Connection was closed")
                 }
@@ -449,7 +491,7 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
         var stopErr: Throwable? = null
 
         c.update {
-            if (connGen != gen) {
+            if (connGen != gen || connJob?.isActive != true) {
                 return@update
             }
 
@@ -480,13 +522,13 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
             } ?: return@update
 
             val connErr = getError(err, Daemonv1.Error.Code.CONNECTION_FAILED)
-            lastErr = connErr
-
             if (connErr.code == Daemonv1.Error.Code.AUTHENTICATION_REQUIRED) {
                 stopErr = err
                 if (canReconcile()) {
                     reloadAuthentication()
                 }
+            } else {
+                lastErr = connErr
             }
         }
 
@@ -657,6 +699,7 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
                     return@update
                 }
 
+                expiryJob?.cancel()
                 c.removeDomainLocked(domain)
                 op.setState(Daemonv1.Operation.State.SUCCEEDED)
             }
@@ -699,7 +742,7 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
         return settings
     }
 
-    suspend fun getAPICredential(): Daemonv1.GetAPICredentialResponse {
+    suspend fun getAPICredential(rejectedToken: String? = null): Daemonv1.GetAPICredentialResponse {
         val curAuthState = synchronized(c.lock) { authState }
 
         when (curAuthState) {
@@ -709,25 +752,28 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
             else -> throw getUnauthenticatedException()
         }
 
-        checkNetwork()
+        checkNetwork(rejectedToken)
 
         val accessToken = try {
-            getAccessTokenWithTimeout()
+            getAccessTokenWithTimeout(rejectedToken)
+        } catch (err: AuthenticationRequiredException) {
+            throw getUnauthenticatedException()
         } catch (err: Exception) {
             if (err is CancellationException) {
                 throw err
             }
 
             c.update {
-                reloadAuthentication()
-                lastErr = getError(err, Daemonv1.Error.Code.AUTHENTICATION_FAILED)
+                if (!canReconcile()) {
+                    return@update
+                }
+                lastErr = getDomainError(err, Daemonv1.Error.Code.AUTHENTICATION_FAILED)
             }
 
             val code = getStatusCode(err)
 
             throw when {
-                err is AuthenticationRequiredException || code == Status.Code.UNAUTHENTICATED ->
-                    getUnauthenticatedException()
+                code == Status.Code.UNAUTHENTICATED -> getUnauthenticatedException()
 
                 code == Status.Code.UNAVAILABLE || code == Status.Code.DEADLINE_EXCEEDED -> err
 
@@ -747,46 +793,38 @@ internal class DomainController(private val c: OcteliumClient, val domain: Strin
             null
         }
 
-        if (itm != null) {
-            getAccessTokenExpiresAt(itm)?.let { ret.setExpiresAt(toTimestamp(it)) }
-
-            c.updateIf {
-                var isChanged = setAuthenticationFromState(itm)
-                if (lastErr != null) {
-                    lastErr = null
-                    isChanged = true
-                }
-
-                isChanged
-            }
-        }
+        getAccessTokenExpiresAt(itm)?.let { ret.setExpiresAt(toTimestamp(it)) }
 
         return ret.build()
     }
 
-    private suspend fun getConnectAccessToken(): String {
-        checkNetwork()
-        return getAccessTokenWithTimeout()
+    private suspend fun getConnectAccessToken(rejectedToken: String?): String {
+        checkNetwork(rejectedToken)
+        return getAccessTokenWithTimeout(rejectedToken)
     }
 
-    private fun checkNetwork() {
-        if (!c.network.isAvailable && isRefreshRequired()) {
+    private fun checkNetwork(rejectedToken: String?) {
+        if (!c.network.isAvailable && (rejectedToken != null || isRefreshRequired())) {
             throw Status.UNAVAILABLE
                 .withDescription("The network is not available to renew the access token of the domain $domain")
                 .asException()
         }
     }
 
-    private suspend fun getAccessTokenWithTimeout(): String = try {
-        withTimeout(API_CREDENTIAL_TIMEOUT.toMillis()) { getAccessToken() }
+    private suspend fun getAccessTokenWithTimeout(rejectedToken: String?): String = try {
+        withTimeout(API_CREDENTIAL_TIMEOUT.toMillis()) { getAccessToken(rejectedToken) }
     } catch (err: TimeoutCancellationException) {
         throw Status.DEADLINE_EXCEEDED
             .withDescription("Timed out getting an access token for the domain $domain")
             .asException()
     }
 
-    private suspend fun getAccessToken(): String = credMutex.withLock {
-        c.authenticator.getAccessToken(domain)
+    private suspend fun getAccessToken(rejectedToken: String? = null): String = credMutex.withLock {
+        try {
+            c.authenticator.getAccessToken(domain, rejectedToken)
+        } finally {
+            reconcileAuthentication()
+        }
     }
 
     private fun getUnauthenticatedException() =

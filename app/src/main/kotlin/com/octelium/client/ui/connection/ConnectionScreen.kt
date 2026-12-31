@@ -599,6 +599,14 @@ private fun AccountCard(vm: MainViewModel, domain: String, state: DomainState, o
     val account by vm.account.collectAsStateWithLifecycle()
     val data = account?.takeIf { it.domain == domain }?.status
     val authentication = state.authentication
+    var now by remember(authentication) { mutableStateOf(Instant.now()) }
+
+    LaunchedEffect(authentication) {
+        while (true) {
+            delay(60_000)
+            now = Instant.now()
+        }
+    }
 
     SectionCard(
         title = "Account",
@@ -650,9 +658,9 @@ private fun AccountCard(vm: MainViewModel, domain: String, state: DomainState, o
                     )
                 }
             }
-            item("Signed in") { InfoText(printTimeAgo(authentication.authenticatedAt)) }
+            item("Credentials updated") { InfoText(printTimeAgo(authentication.authenticatedAt, now)) }
             if (authentication.hasExpiresAt()) {
-                item("Credentials expire") { InfoText(printTimeUntil(authentication.expiresAt)) }
+                item("Credentials expire") { InfoText(printTimeUntil(authentication.expiresAt, now)) }
             }
         }
 

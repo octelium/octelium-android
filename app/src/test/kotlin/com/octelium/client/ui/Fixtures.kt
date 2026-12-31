@@ -51,6 +51,7 @@ fun getAuthenticatedDomain(
             AuthenticationStatus.newBuilder()
                 .setState(AuthenticationStatus.State.AUTHENTICATED)
                 .setAuthenticatedAt(getTimestamp(Instant.now().minusSeconds(7200)))
+                .setExpiresAt(getTimestamp(Instant.now().plusSeconds(68400)))
         )
         .setConnection(connection)
         .setSettings(Daemonv1.DomainSettings.newBuilder().setDomain(domain))
@@ -141,7 +142,7 @@ class FakeDaemon(
         override suspend fun cancelOperation(id: String): Daemonv1.Operation =
             call("CancelOperation") { unimplemented("CancelOperation") }
 
-        override suspend fun getAPICredential(domain: String): Daemonv1.GetAPICredentialResponse =
+        override suspend fun getAPICredential(domain: String, rejectedToken: String?): Daemonv1.GetAPICredentialResponse =
             call("GetAPICredential") {
                 Daemonv1.GetAPICredentialResponse.newBuilder().setAccessToken("token").build()
             }

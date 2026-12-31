@@ -91,7 +91,7 @@ class AuthControllerTest {
 
         override suspend fun cancelOperation(id: String): Daemonv1.Operation = unimplemented("CancelOperation")
 
-        override suspend fun getAPICredential(domain: String): Daemonv1.GetAPICredentialResponse =
+        override suspend fun getAPICredential(domain: String, rejectedToken: String?): Daemonv1.GetAPICredentialResponse =
             unimplemented("GetAPICredential")
 
         override suspend fun updateDomainSettings(

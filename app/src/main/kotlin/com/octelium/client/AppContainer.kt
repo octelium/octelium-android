@@ -53,7 +53,7 @@ class AppContainer(
     val vpn = VpnController(context, runtime, statusStore, tunnels, prefs)
 
     val cluster = ClusterClient(
-        credentials = { runtime.awaitClient().getAPICredential(it) },
+        credentials = { domain, rejectedToken -> runtime.awaitClient().getAPICredential(domain, rejectedToken) },
         channels = channelFactory,
     )
 

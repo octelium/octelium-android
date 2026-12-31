@@ -6,6 +6,7 @@ import com.octelium.client.core.auth.DeviceInfo
 import com.octelium.client.core.auth.REFRESH_TOKEN_METADATA_KEY
 import com.octelium.client.core.auth.getDeviceID
 import com.octelium.client.core.cluster.ChannelFactory
+import com.octelium.client.core.cluster.ClusterClient
 import com.octelium.client.core.db.DB
 import com.octelium.client.core.domain.toTimestamp
 import com.octelium.client.core.local.StatusStore
@@ -559,6 +560,136 @@ class OcteliumClientTest {
     }
 
     @Test
+    fun testConnectRejectedAccessToken() = runBlocking {
+        val c = getClient()
+        val initial = authenticate(c)
+        cluster.accessTokens.clear()
+
+        val st = connect(c)
+        assertEquals(AuthenticationStatus.State.AUTHENTICATED, st.authentication.state)
+        assertFalse(st.hasLastError())
+        assertEquals(2, cluster.getCalls("Connect").size)
+        assertEquals(1, cluster.getCalls("AuthenticateWithRefreshToken").size)
+        assertEquals("access-2", c.getAPICredential("example.com", "access-1").accessToken)
+        assertEquals(1, cluster.getCalls("AuthenticateWithRefreshToken").size)
+        assertEquals(c.db.get("example.com")?.sessionTokenSetAt, st.authentication.authenticatedAt)
+        assertTrue(initial.authentication.authenticatedAt != st.authentication.authenticatedAt)
+
+        cluster.sessions.last().close(StatusException(Status.UNAUTHENTICATED.withDescription("Octelium: Unauthenticated")))
+        awaitCondition { cluster.sessions.size == 2 }
+        val ret = awaitDomain { it.connection.state == ConnectionStatus.State.CONNECTED }
+        assertFalse(ret.hasLastError())
+        assertEquals("access-3", c.getAPICredential("example.com").accessToken)
+        assertEquals(2, cluster.getCalls("AuthenticateWithRefreshToken").size)
+
+        c.close()
+    }
+
+    @Test
+    fun testConnectRejectedSession() = runBlocking {
+        val c = getClient()
+        authenticate(c)
+        cluster.accessTokens.clear()
+        cluster.refreshTokens.clear()
+
+        c.connect("example.com")
+        val st = awaitDomain { it.lastOperation.state == Daemonv1.Operation.State.FAILED }
+        assertEquals(ConnectionStatus.State.DISCONNECTED, st.connection.state)
+        assertEquals(AuthenticationStatus.State.LOGGED_OUT, st.authentication.state)
+        assertFalse(st.authentication.hasAuthenticatedAt())
+        assertFalse(st.authentication.hasExpiresAt())
+        assertEquals(Daemonv1.Error.Code.AUTHENTICATION_REQUIRED, st.lastError.code)
+        assertEquals(st.lastError, st.lastOperation.error)
+        assertEquals(1, cluster.getCalls("AuthenticateWithRefreshToken").size)
+        assertNull(DB(stateDir, key).getSessionToken("example.com"))
+        assertTrue(tunnels.single().isClosed)
+
+        authenticate(c)
+        assertFalse(connect(c).hasLastError())
+        c.close()
+    }
+
+    @Test
+    fun testConnectRejectedAfterRefresh() = runBlocking {
+        val c = getClient()
+        authenticate(c)
+        cluster.accessTokens.clear()
+        cluster.connectError = Status.UNAUTHENTICATED.withDescription("Octelium: Unauthenticated")
+
+        c.connect("example.com")
+        val st = awaitDomain { it.lastOperation.state == Daemonv1.Operation.State.FAILED }
+        assertEquals(ConnectionStatus.State.DISCONNECTED, st.connection.state)
+        assertEquals(AuthenticationStatus.State.AUTHENTICATED, st.authentication.state)
+        assertEquals(Daemonv1.Error.Code.CONNECTION_FAILED, st.lastError.code)
+        assertTrue(st.lastError.retryable)
+        assertEquals(2, cluster.getCalls("Connect").size)
+        assertEquals(1, cluster.getCalls("AuthenticateWithRefreshToken").size)
+        assertFalse(connect(c).hasLastError())
+        c.close()
+    }
+
+    @Test
+    fun testSessionExpiresWhileIdle() = runBlocking {
+        val dir = tmp.newFolder()
+        val token = cluster.issueSessionToken().toBuilder().setRefreshTokenExpiresIn(1).build()
+        DB(dir, key).setSessionToken("example.com", token)
+        val c = getClient(dir)
+        assertEquals(AuthenticationStatus.State.AUTHENTICATED, c.getStatus().domainsList.single().authentication.state)
+
+        val st = awaitDomain { it.authentication.state == AuthenticationStatus.State.LOGGED_OUT }
+        assertFalse(st.authentication.hasAuthenticatedAt())
+        assertFalse(st.authentication.hasExpiresAt())
+        assertEquals(Daemonv1.Error.Code.AUTHENTICATION_REQUIRED, st.lastError.code)
+        c.close()
+    }
+
+    @Test
+    fun testRefreshRejectedWhileConnected() = runBlocking {
+        val c = getClient()
+        authenticate(c)
+        connect(c)
+        val api = ClusterClient(
+            credentials = c::getAPICredential,
+            channels = { InProcessChannelBuilder.forName(cluster.serverName).directExecutor().build() },
+        )
+        api.getStatus("example.com")
+        cluster.accessTokens.clear()
+        api.getStatus("example.com")
+        assertEquals(1, cluster.getCalls("AuthenticateWithRefreshToken").size)
+        assertEquals(ConnectionStatus.State.CONNECTED, c.getStatus().domainsList.single().connection.state)
+
+        cluster.accessTokens.clear()
+        cluster.refreshTokens.clear()
+
+        assertCode(Status.Code.UNAUTHENTICATED) { api.getStatus("example.com") }
+        val st = awaitDomain { it.connection.state == ConnectionStatus.State.DISCONNECTED }
+        assertEquals(AuthenticationStatus.State.LOGGED_OUT, st.authentication.state)
+        assertEquals(Daemonv1.Error.Code.AUTHENTICATION_REQUIRED, st.lastError.code)
+        assertTrue(tunnels.single().isClosed)
+        assertEquals(2, cluster.getCalls("AuthenticateWithRefreshToken").size)
+        api.close()
+        c.close()
+    }
+
+    @Test
+    fun testTunnelRefreshRejected() = runBlocking {
+        val c = getClient()
+        authenticate(c)
+        connect(c)
+        val token = cluster.issueSessionToken().toBuilder().setExpiresIn(60).build()
+        c.db.setSessionToken("example.com", token)
+        cluster.refreshTokens.clear()
+
+        tunnels.single().requestAccessToken()
+        val st = awaitDomain { it.connection.state == ConnectionStatus.State.DISCONNECTED }
+        assertEquals(AuthenticationStatus.State.LOGGED_OUT, st.authentication.state)
+        assertEquals(Daemonv1.Error.Code.AUTHENTICATION_REQUIRED, st.lastError.code)
+        assertTrue(tunnels.single().isClosed)
+        assertNull(DB(stateDir, key).getSessionToken("example.com"))
+        c.close()
+    }
+
+    @Test
     fun testConnectFailures() = runBlocking {
         val c = getClient()
         authenticate(c)
@@ -595,7 +726,9 @@ class OcteliumClientTest {
             )
 
             val st = awaitDomain { it.connection.state == ConnectionStatus.State.DISCONNECTED }
-            assertEquals(Daemonv1.Error.Code.AUTHENTICATION_REQUIRED, st.lastError.code)
+            assertEquals(AuthenticationStatus.State.AUTHENTICATED, st.authentication.state)
+            assertEquals(Daemonv1.Error.Code.CONNECTION_FAILED, st.lastError.code)
+            assertTrue(st.lastError.retryable)
             assertEquals(Daemonv1.Operation.State.SUCCEEDED, st.lastOperation.state)
             assertTrue(tunnels.single().isClosed)
         }

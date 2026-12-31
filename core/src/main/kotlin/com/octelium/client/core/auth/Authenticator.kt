@@ -46,13 +46,13 @@ class Authenticator(
     private val callTimeout: Duration = Duration.ofSeconds(20),
     private val now: () -> Instant = Instant::now,
 ) {
-    suspend fun getAccessToken(domain: String): String {
+    suspend fun getAccessToken(domain: String, rejectedToken: String? = null): String {
         val itm = db.get(domain)
         if (itm == null || !hasValidRefreshToken(itm, now())) {
             throw AuthenticationRequiredException()
         }
 
-        if (!needsNewAccessToken(itm, now())) {
+        if (itm.sessionToken.accessToken != rejectedToken && !needsNewAccessToken(itm, now())) {
             return itm.sessionToken.accessToken
         }
 
