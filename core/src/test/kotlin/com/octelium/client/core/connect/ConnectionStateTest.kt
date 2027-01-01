@@ -62,12 +62,15 @@ class ConnectionStateTest {
             assertEquals(listOf("gw-1", "gw-2"), getIDs(ret))
             assertEquals(2000, ret!!.gatewaysList[1].wireguard.port)
 
-            assertNull(
-                reduceConnectionState(
-                    state,
-                    Userv1.ConnectResponse.newBuilder()
-                        .setUpdateGateway(Userv1.ConnectResponse.UpdateGateway.newBuilder().setGateway(getGateway("gw-3")))
-                        .build(),
+            assertEquals(
+                listOf("gw-1", "gw-2", "gw-3"),
+                getIDs(
+                    reduceConnectionState(
+                        state,
+                        Userv1.ConnectResponse.newBuilder()
+                            .setUpdateGateway(Userv1.ConnectResponse.UpdateGateway.newBuilder().setGateway(getGateway("gw-3")))
+                            .build(),
+                    ),
                 ),
             )
         }

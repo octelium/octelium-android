@@ -10,6 +10,7 @@ import com.octelium.client.core.tunnel.NetworkConfig
 import com.octelium.client.core.tunnel.Tunnel
 import com.octelium.client.core.tunnel.TunnelConfig
 import com.octelium.client.core.tunnel.TunnelError
+import com.octelium.client.core.tunnel.TunnelException
 import com.octelium.client.core.tunnel.TunnelHandler
 import com.octelium.client.core.tunnel.TunnelHost
 import com.octelium.client.core.tunnel.TunnelRequest
@@ -246,6 +247,9 @@ class FakeTunnel(private val handler: TunnelHandler) : Tunnel {
     @Volatile
     var isClosed = false
 
+    @Volatile
+    var configErr: TunnelException? = null
+
     private var nextID = 0L
     private var state = TunnelState.IDLE
     private var applied: NetworkConfig? = null
@@ -253,6 +257,11 @@ class FakeTunnel(private val handler: TunnelHandler) : Tunnel {
 
     @Synchronized
     override fun setConfig(config: TunnelConfig): Long {
+        configErr?.let {
+            configErr = null
+            throw it
+        }
+
         configs.add(config)
 
         if (state == TunnelState.IDLE || state == TunnelState.FAILED) {

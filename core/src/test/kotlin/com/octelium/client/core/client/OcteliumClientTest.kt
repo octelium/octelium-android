@@ -13,6 +13,7 @@ import com.octelium.client.core.local.StatusStore
 import com.octelium.client.core.network.NetworkWatcher
 import com.octelium.client.core.tunnel.DNSMode
 import com.octelium.client.core.tunnel.TunnelError
+import com.octelium.client.core.tunnel.TunnelException
 import com.octelium.client.core.tunnel.TunnelMode
 import com.octelium.client.core.tunnel.TunnelResponse
 import com.octelium.client.core.tunnel.TunnelState
@@ -519,6 +520,31 @@ class OcteliumClientTest {
             val st = awaitDomain { it.connection.dns.serversList == listOf("fdee:1::54") }
             assertEquals(ConnectionStatus.State.CONNECTED, st.connection.state)
         }
+
+        c.close()
+    }
+
+    @Test
+    fun testRejectedConfig() = runBlocking {
+        val c = getClient()
+        authenticate(c)
+        connect(c)
+
+        tunnels.single().configErr = TunnelException(TunnelError.INVALID_ARGUMENT, "Invalid DNS server")
+        cluster.send(
+            Userv1.ConnectResponse.newBuilder()
+                .setUpdateDNS(
+                    Userv1.ConnectResponse.UpdateDNS.newBuilder()
+                        .setDns(Userv1.DNS.newBuilder().addServers("invalid"))
+                )
+                .build(),
+        )
+
+        awaitCondition { cluster.sessions.size == 2 }
+        val st = awaitDomain { it.connection.state == ConnectionStatus.State.CONNECTED && !it.hasLastError() }
+        assertEquals(listOf("fdee:1::53"), st.connection.dns.serversList)
+        assertEquals(1, tunnels.size)
+        assertEquals(2, tunnels.single().configs.size)
 
         c.close()
     }

@@ -38,21 +38,9 @@ fun reduceConnectionState(state: Userv1.ConnectionState, resp: Userv1.ConnectRes
     when (resp.eventCase) {
         Userv1.ConnectResponse.EventCase.STATE -> resp.state
 
-        Userv1.ConnectResponse.EventCase.ADDGATEWAY -> {
-            val gw = resp.addGateway.gateway
-            val idx = state.gatewaysList.indexOfFirst { it.id == gw.id }
-            if (idx >= 0) {
-                state.toBuilder().setGateways(idx, gw).build()
-            } else {
-                state.toBuilder().addGateways(gw).build()
-            }
-        }
+        Userv1.ConnectResponse.EventCase.ADDGATEWAY -> setGateway(state, resp.addGateway.gateway)
 
-        Userv1.ConnectResponse.EventCase.UPDATEGATEWAY -> {
-            val gw = resp.updateGateway.gateway
-            val idx = state.gatewaysList.indexOfFirst { it.id == gw.id }
-            if (idx >= 0) state.toBuilder().setGateways(idx, gw).build() else null
-        }
+        Userv1.ConnectResponse.EventCase.UPDATEGATEWAY -> setGateway(state, resp.updateGateway.gateway)
 
         Userv1.ConnectResponse.EventCase.DELETEGATEWAY -> {
             val idx = state.gatewaysList.indexOfFirst { it.id == resp.deleteGateway.id }
@@ -65,3 +53,13 @@ fun reduceConnectionState(state: Userv1.ConnectionState, resp: Userv1.ConnectRes
 
         else -> null
     }
+
+private fun setGateway(state: Userv1.ConnectionState, gw: Userv1.Gateway): Userv1.ConnectionState {
+    val idx = state.gatewaysList.indexOfFirst { it.id == gw.id }
+
+    return if (idx >= 0) {
+        state.toBuilder().setGateways(idx, gw).build()
+    } else {
+        state.toBuilder().addGateways(gw).build()
+    }
+}

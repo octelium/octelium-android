@@ -304,6 +304,7 @@ class Connector(
                         state = next
                     } catch (err: TunnelException) {
                         logger.error("Could not handle the state: ${err.message}")
+                        return TryConnectResult(err, needsReconnect = true, isConnected = isConnected)
                     }
                 }
             }
