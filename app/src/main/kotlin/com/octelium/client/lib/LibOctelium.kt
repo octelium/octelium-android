@@ -18,7 +18,7 @@ import com.octelium.client.core.tunnel.TunnelStatus
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
-const val ABI_VERSION_MAJOR = 4
+const val ABI_VERSION_MAJOR = 6
 
 private const val EVENT_STATE = 1
 private const val EVENT_LOG = 2

@@ -147,7 +147,7 @@ class LibOcteliumTest {
         assertEquals(ABI_VERSION_MAJOR, Native.abiVersion() ushr 16)
         assertEquals(Native.hostABIVersion(), Native.abiVersion())
         assertTrue(LibOctelium.getVersion().isNotEmpty())
-        assertEquals("4.0", formatABIVersion(Native.abiVersion()))
+        assertEquals("6.0", formatABIVersion(Native.abiVersion()))
     }
 
     @Test

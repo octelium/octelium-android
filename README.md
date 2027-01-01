@@ -231,7 +231,7 @@ Upload `octelium-play.aab` to the internal testing track. This path does not req
 release. Preserve the exact uploaded bundle and its mapping file.
 
 The first versions are already set. For the public GitHub releases, push the reviewed
-`liboctelium` tag `v0.4.0` first and wait for its source release before pushing the Android
+`liboctelium` tag `v0.6.0` first and wait for its source release before pushing the Android
 tag `v0.2.0`. Use the release helper only for later versions, for example one of the following.
 
 ```bash
