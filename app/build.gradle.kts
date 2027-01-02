@@ -6,7 +6,6 @@ plugins {
 }
 
 val octeliumVersion = providers.gradleProperty("octelium.version").get()
-val libVersion = providers.gradleProperty("octelium.libVersion").get()
 val releaseTag = providers.environmentVariable("OCTELIUM_ANDROID_RELEASE_TAG").orElse("").get()
 val libDir = file(providers.gradleProperty("octelium.libDir").orElse(rootProject.file("liboctelium").path).get())
 
@@ -123,12 +122,14 @@ kotlin {
 val checkReleaseLibraries = tasks.register("checkReleaseLibraries") {
     val libraries = listOf("arm64-v8a", "x86_64").map { File(libDir, "$it/liboctelium.so") }
     val version = File(libDir, "LIBOCTELIUM_VERSION")
+    val ref = File(libDir, "LIBOCTELIUM_REF")
     val isTagged = releaseTag.isNotEmpty()
-    val expected = libVersion
     doLast {
         check(libraries.all { it.isFile && it.length() > 0 }) { "Build both Android ABIs with make build-liboctelium" }
         if (isTagged) {
-            check(version.isFile && version.readText().trim() == expected) { "Expected liboctelium $expected" }
+            check(version.isFile && ref.isFile && ref.readText().trim() == "v${version.readText().trim()}") {
+                "Expected a liboctelium release"
+            }
         }
     }
 }

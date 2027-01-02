@@ -37,10 +37,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          requested="v$(sed -n 's/^octelium\.libVersion=//p' gradle.properties)"
+          requested="$(gh release view --repo octelium/liboctelium --json tagName --jq .tagName)"
           [[ "$requested" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
-          published="$(gh release view "$requested" --repo octelium/liboctelium --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')"
-          [[ "$published" == "$requested" ]]
           echo "tag=$requested" >> "$GITHUB_OUTPUT"
 
   build:

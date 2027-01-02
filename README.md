@@ -205,9 +205,9 @@ builds liboctelium out of it, bundles it and uploads a debug APK, an unsigned re
 along with the liboctelium commit in `LIBOCTELIUM_COMMIT`.
 
 `release.yaml` runs for semantic `v*.*.*` tags. It verifies that `octelium.version` of
-`gradle.properties` matches the tag and builds the published liboctelium release selected by
-`octelium.libVersion`. It verifies the signed APK and AAB, generates checksums and provenance
-and publishes a GitHub release. Play Console submission is separate.
+`gradle.properties` matches the tag and builds liboctelium out of the latest published liboctelium
+release. It verifies the signed APK and AAB, generates checksums and provenance and publishes a
+GitHub release. Play Console submission is separate.
 
 The direct APK uses `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
 and `ANDROID_KEY_PASSWORD`. The AAB uses the Play upload key from `ANDROID_UPLOAD_KEYSTORE_BASE64`,
@@ -228,10 +228,11 @@ jarsigner -verify app/build/outputs/bundle/release/octelium-play.aab
 ```
 
 Upload `octelium-play.aab` to the internal testing track. This path does not require a GitHub
-release. Preserve the exact uploaded bundle and its mapping file.
+release. Preserve the exact uploaded bundle and its mapping file. It bundles whatever liboctelium
+revision is checked out, hence only promote the AAB of a GitHub release to production.
 
 The first versions are already set. For the public GitHub releases, push the reviewed
-`liboctelium` tag `v0.6.0` first and wait for its source release before pushing the Android
+`liboctelium` tag `v0.6.0` first and wait for its release before pushing the Android
 tag `v0.2.0`. Use the release helper only for later versions, for example one of the following.
 
 ```bash
